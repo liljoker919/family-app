@@ -79,6 +79,90 @@ class FamilyMembership(models.Model):
         return f"{self.user} — {self.account} ({self.role})"
 
 
+MEMBER_COLOR_PALETTE = [
+    "#3B82F6",  # blue
+    "#EF4444",  # red
+    "#10B981",  # green
+    "#F59E0B",  # amber
+    "#8B5CF6",  # violet
+    "#EC4899",  # pink
+    "#14B8A6",  # teal
+    "#F97316",  # orange
+]
+
+
+def next_member_color(account_id):
+    """Rotates through MEMBER_COLOR_PALETTE so each new member in a family
+    gets a distinct default color until the palette wraps."""
+    count = FamilyMember.objects.filter(account_id=account_id).count()
+    return MEMBER_COLOR_PALETTE[count % len(MEMBER_COLOR_PALETTE)]
+
+
+class FamilyMember(models.Model):
+    """#426 — a person in the household, adult or kid, with or without a
+    login. This is what chores, routines, colors and assignment hang off;
+    a FamilyMembership is only the *login's* role in the account.
+
+    - Adults with a login are created automatically from their
+      FamilyMembership (see core.signals) and removed when it goes away.
+    - Kids are is_kid=True. A kid's login (#404/#407) lives on `user` here,
+      SET_NULL so revoking access never removes the kid or their history.
+    - Anyone can also exist with no login at all (a toddler, a grandparent).
+    """
+
+    account = models.ForeignKey(FamilyAccount, on_delete=models.CASCADE, related_name="family_members")
+    name = models.CharField(max_length=100)
+    color = models.CharField(max_length=7, blank=True)
+    emoji = models.CharField(max_length=8, blank=True)
+    is_kid = models.BooleanField(default=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="family_members",
+    )
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["account", "user"], name="unique_account_user_family_member"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.account_id:
+            if not self.color:
+                self.color = next_member_color(self.account_id)
+            if not self.sort_order:
+                last = (
+                    FamilyMember.objects.filter(account_id=self.account_id)
+                    .order_by("-sort_order")
+                    .values_list("sort_order", flat=True)
+                    .first()
+                )
+                self.sort_order = (last or 0) + 1
+        super().save(*args, **kwargs)
+        # Student.name mirrors this name until Student.name is dropped in a
+        # follow-up; .update() so neither save() recurses into the other.
+        from school.models import Student  # noqa: PLC0415 — avoid import cycle
+
+        Student.objects.filter(member=self).exclude(name=self.name).update(name=self.name)
+
+    @property
+    def initial(self):
+        return self.name[:1].upper()
+
+
+def member_display_name(user):
+    full = user.get_full_name().strip()
+    return full or user.username
+
+
 class UserProfile(models.Model):
     """#313 — a companion model rather than a custom User model: the stock
     auth.User can't take new fields directly, and this app has never needed

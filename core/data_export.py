@@ -9,6 +9,8 @@ from tasks.models import FamilyTask, TaskComment
 from vacations.models import ItineraryItem, Reservation, Vacation, VacationExpense
 from vehicles.models import Vehicle, VehicleService
 
+from .models import FamilyMember
+
 
 def _csv_bytes(fields, objects):
     buf = io.StringIO()
@@ -26,6 +28,13 @@ def build_export_zip(account):
     the app doesn't otherwise need."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "family_members.csv",
+            _csv_bytes(
+                ["id", "name", "color", "emoji", "is_kid", "user_id", "sort_order", "created_at"],
+                FamilyMember.objects.filter(account=account),
+            ),
+        )
         zf.writestr(
             "vehicles.csv",
             _csv_bytes(
