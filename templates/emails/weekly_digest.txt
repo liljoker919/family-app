@@ -1,10 +1,14 @@
 Hi {{ owner_name }},
 
-Here's what needs attention for {{ account_name }} this week:
+{% if attention_items %}Here's what needs attention for {{ account_name }} this week:
 {% for item in attention_items %}
 - [{{ item.level|upper }}] {{ item.text }}
   {{ item.url }}
-{% endfor %}
+{% endfor %}{% endif %}{% if week_events %}
+Coming up this week:
+{% for event in week_events %}
+- {{ event.when }}: {{ event.title }}{% endfor %}
+{% endif %}
 See everything on your dashboard: {{ dashboard_url }}
 
 You're getting this because weekly digest emails are on for {{ account_name }}. You can turn them off any time from your profile page: {{ profile_url }}
