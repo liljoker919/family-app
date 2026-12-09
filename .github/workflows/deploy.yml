@@ -42,6 +42,10 @@ jobs:
           username: ${{ secrets.LIGHTSAIL_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           port: 22
+          # #454 — the default 10m killed a deploy whose migration was
+          # waiting on a lock; migrations now fail fast on their own (below),
+          # so this is only a backstop.
+          command_timeout: 30m
           script: |
             set -e
 
@@ -62,7 +66,26 @@ jobs:
 
             /srv/family-app/venv/bin/pip install -r requirements.txt --quiet
 
-            /srv/family-app/venv/bin/python manage.py migrate --noinput
+            # #454 — a migration that can't get a table lock within 15s
+            # fails instead of hanging. Each migration is its own transaction,
+            # so a retry picks up where the last attempt stopped. If every
+            # attempt fails, the deploy stops here WITHOUT restarting: the
+            # running app keeps serving the previous code, and the lock
+            # report shows which session held the lock.
+            migrated=0
+            for attempt in 1 2 3; do
+              if PGOPTIONS="-c lock_timeout=15s" /srv/family-app/venv/bin/python manage.py migrate --noinput; then
+                migrated=1
+                break
+              fi
+              echo "migrate attempt $attempt failed (usually a lock timeout). Sessions holding locks:"
+              /srv/family-app/venv/bin/python manage.py lock_report || true
+              sleep 10
+            done
+            if [ "$migrated" != 1 ]; then
+              echo "Migrations failed after 3 attempts; app NOT restarted (still serving the previous code). See docs/deploy/migrations.md."
+              exit 1
+            fi
             /srv/family-app/venv/bin/python manage.py collectstatic --noinput
 
             sudo systemctl restart family-app
