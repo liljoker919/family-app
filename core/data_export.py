@@ -104,7 +104,11 @@ def build_export_zip(account):
         zf.writestr(
             "tasks.csv",
             _csv_bytes(
-                ["id", "title", "description", "status", "priority", "assigned_to_id", "due_date", "maintenance_project_id", "created_at"],
+                [
+                    "id", "title", "description", "status", "priority", "assigned_to_id", "assigned_member_id",
+                    "due_date", "recurrence", "recurrence_interval", "recurrence_until", "previous_id",
+                    "maintenance_project_id", "created_at",
+                ],
                 FamilyTask.objects.filter(account=account),
             ),
         )

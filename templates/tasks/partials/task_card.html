@@ -1,5 +1,5 @@
 {% load tz %}
-<div class="rounded-lg border border-gray-200 bg-white shadow-sm p-4 mb-3">
+<div class="rounded-lg border border-gray-200 bg-white shadow-sm p-4 mb-3" data-testid="task-card" data-status="{{ task.status }}">
 
   <!-- Priority + due date row -->
   <div class="flex items-center justify-between mb-2">
@@ -23,14 +23,31 @@
     {{ task.title }}
   </a>
 
+  {% if task.is_recurring %}
+  <!-- Repeat badge (#425) -->
+  <span class="mb-2 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700"
+        title="{{ task.recurrence_label }}" data-testid="task-repeat-badge">
+    <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+    </svg>
+    {{ task.recurrence_label }}
+  </span>
+  {% endif %}
+
   <!-- Assigned + comments -->
   <div class="flex items-center justify-between text-xs text-gray-400 mb-3">
     <span>
-      {% if task.assigned_to %}
+      {% if task.assigned_member %}
+        <span class="inline-flex h-5 w-5 items-center justify-center rounded-full text-white text-[10px] font-bold mr-1"
+              style="background-color: {{ task.assigned_member.color|default:'#C2410C' }}">
+          {% if task.assigned_member.emoji %}{{ task.assigned_member.emoji }}{% else %}{{ task.assigned_member.initial }}{% endif %}
+        </span>
+        {{ task.assigned_member.name }}
+      {% elif task.assigned_to %}
         <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-terracotta text-white text-[10px] font-bold mr-1">
           {{ task.assigned_to.first_name|first|upper }}{{ task.assigned_to.last_name|first|upper }}
         </span>
-        {{ task.assigned_to.get_full_name|default:task.assigned_to.username }}
+        {{ task.assignee_name }}
       {% else %}
         <span class="text-gray-300">Unassigned</span>
       {% endif %}

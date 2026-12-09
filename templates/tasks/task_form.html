@@ -10,6 +10,41 @@
       {% csrf_token %}
       <div class="space-y-4">
         {% for field in form %}
+        {% if field.name == "recurrence" %}
+        <!-- Repeat (#425) -->
+        <div id="repeat-section" class="space-y-4 rounded-lg border border-gray-200 px-4 py-4">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="{{ form.recurrence.id_for_label }}" class="block text-sm font-medium text-gray-700">Repeat</label>
+              {{ form.recurrence }}
+            </div>
+            <div id="interval-container">
+              <label for="{{ form.recurrence_interval.id_for_label }}" class="block text-sm font-medium text-gray-700">
+                Every <span id="interval-unit" class="font-normal text-gray-500"></span>
+              </label>
+              {{ form.recurrence_interval }}
+              {% if form.recurrence_interval.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_interval.errors.0 }}</p>{% endif %}
+            </div>
+          </div>
+          <div id="weekdays-container">
+            <span class="block text-sm font-medium text-gray-700">On</span>
+            <div class="mt-1 flex flex-wrap gap-2">
+              {% for box in form.recurrence_weekdays %}
+              <label class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm text-gray-700 cursor-pointer">
+                {{ box.tag }} {{ box.choice_label }}
+              </label>
+              {% endfor %}
+            </div>
+            <p class="mt-1 text-xs text-gray-500">Leave blank to repeat on the due date's weekday.</p>
+          </div>
+          <div id="until-container">
+            <label for="{{ form.recurrence_until.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.recurrence_until.label }} <span class="font-normal text-gray-400">(optional)</span></label>
+            {{ form.recurrence_until }}
+            {% if form.recurrence_until.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_until.errors.0 }}</p>{% endif %}
+          </div>
+          <p id="repeat-help" class="text-xs text-gray-500">When you mark it done, the next one is added to To Do automatically.</p>
+        </div>
+        {% elif field.name != "recurrence_interval" and field.name != "recurrence_weekdays" and field.name != "recurrence_until" %}
         <div>
           <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-gray-700">
             {{ field.label }}{% if field.field.required %} <span class="text-red-500">*</span>{% endif %}
@@ -22,6 +57,7 @@
           <p class="mt-1 text-xs text-red-600">{{ field.errors|join:", " }}</p>
           {% endif %}
         </div>
+        {% endif %}
         {% endfor %}
       </div>
       <div class="mt-6 flex gap-3">
@@ -37,4 +73,28 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+  const recurrence = document.getElementById('id_recurrence');
+  const units = { daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)', yearly: 'year(s)' };
+  const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+
+  function applyRepeat() {
+    const freq = recurrence.value;
+    const repeating = freq !== '';
+    document.getElementById('interval-unit').textContent = units[freq] || '';
+    show('interval-container', repeating);
+    show('weekdays-container', freq === 'weekly');
+    show('until-container', repeating);
+    show('repeat-help', repeating);
+  }
+
+  recurrence.addEventListener('change', applyRepeat);
+  applyRepeat();
+}());
+</script>
 {% endblock %}

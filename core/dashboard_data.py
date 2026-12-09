@@ -129,7 +129,7 @@ def _dinner_suggestion(account):
 def _priority_tasks(account, limit=5):
     from tasks.models import FamilyTask  # noqa: PLC0415
 
-    tasks = list(FamilyTask.objects.filter(account=account).exclude(status="COMPLETED").select_related("assigned_to"))
+    tasks = list(FamilyTask.objects.filter(account=account).exclude(status="COMPLETED").select_related("assigned_to", "assigned_member"))
     tasks.sort(key=lambda t: (_PRIORITY_ORDER.get(t.priority, 99), t.due_date or date.max))
     return tasks[:limit]
 

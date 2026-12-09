@@ -134,6 +134,36 @@ def test_task_create_change_status_delete(live_server, make_authenticated_page):
     expect(page.get_by_text("Clean the garage")).not_to_be_visible()
 
 
+def test_task_weekly_repeat_rolls_forward_on_done(live_server, make_authenticated_page):
+    """#425 — finishing a weekly task leaves it Completed and puts next
+    week's copy in To Do, with the repeat badge."""
+    page, _user, _account = make_authenticated_page(tier="free")
+    due = datetime.date.today() + datetime.timedelta(days=1)
+
+    page.goto(f"{live_server.url}/tasks/new/")
+    page.fill("#id_title", "Take out recycling")
+    page.fill("#id_due_date", due.isoformat())
+    expect(page.locator("#weekdays-container")).to_be_hidden()
+    page.select_option("#id_recurrence", "weekly")
+    expect(page.locator("#weekdays-container")).to_be_visible()
+    _submit(page)
+    page.wait_for_url(f"{live_server.url}/tasks/")
+
+    cards = page.locator("[data-testid=task-card]").filter(has_text="Take out recycling")
+    expect(cards).to_have_count(1)
+    expect(cards.first.locator("[data-testid=task-repeat-badge]")).to_contain_text("Every week")
+
+    cards.first.get_by_role("button", name="→ Start").click()
+    page.locator("[data-testid=task-card][data-status=IN_PROGRESS]").get_by_role("button", name="✓ Done").click()
+
+    expect(cards).to_have_count(2)
+    expect(page.locator("[data-testid=task-card][data-status=COMPLETED]").filter(has_text="Take out recycling")).to_have_count(1)
+    todo = page.locator("[data-testid=task-card][data-status=TODO]").filter(has_text="Take out recycling")
+    expect(todo).to_have_count(1)
+    next_due = due + datetime.timedelta(days=7)
+    expect(todo).to_contain_text(f"{next_due.day}, {next_due.year}")
+
+
 def test_shopping_item_add_delete_and_recipe_ingredients_integration(live_server, make_authenticated_page):
     page, _user, _account = make_authenticated_page(tier="free")
 

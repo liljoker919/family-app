@@ -12,13 +12,14 @@ from core.mixins import AccountScopedMixin, AccountStampMixin, get_scoped_object
 
 from .forms import FamilyTaskForm, TaskCommentForm
 from .models import FamilyTask, TaskComment, _PRIORITY_ORDER
+from .recurrence import spawn_next
 
 
 def _board_context(account):
     if not account:
         base_qs = FamilyTask.objects.none()
     else:
-        base_qs = FamilyTask.objects.filter(account=account).select_related("assigned_to").prefetch_related("comments")
+        base_qs = FamilyTask.objects.filter(account=account).select_related("assigned_to", "assigned_member").prefetch_related("comments")
     today = date.today()
 
     def _sort_key(t):
@@ -49,18 +50,30 @@ class TaskDetailView(LoginRequiredMixin, AccountScopedMixin, DetailView):
         return context
 
 
-class TaskCreateView(LoginRequiredMixin, AccountStampMixin, CreateView):
-    model = FamilyTask
+class _TaskFormMixin:
     form_class = FamilyTaskForm
     template_name = "tasks/task_form.html"
     success_url = reverse_lazy("tasks:board")
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["account"] = self.request.account
+        return kwargs
 
-class TaskUpdateView(LoginRequiredMixin, AccountScopedMixin, UpdateView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        # Marking a repeating task Completed from the edit form rolls it
+        # forward exactly like the board's "Done" button (#425).
+        spawn_next(self.object)
+        return response
+
+
+class TaskCreateView(LoginRequiredMixin, _TaskFormMixin, AccountStampMixin, CreateView):
     model = FamilyTask
-    form_class = FamilyTaskForm
-    template_name = "tasks/task_form.html"
-    success_url = reverse_lazy("tasks:board")
+
+
+class TaskUpdateView(LoginRequiredMixin, AccountScopedMixin, _TaskFormMixin, UpdateView):
+    model = FamilyTask
 
 
 class TaskDeleteView(LoginRequiredMixin, AccountScopedMixin, DeleteView):
@@ -78,6 +91,7 @@ def change_status(request, pk):
         if new_status in valid:
             task.status = new_status
             task.save(update_fields=["status"])
+            spawn_next(task)
 
     is_htmx = request.headers.get("HX-Request") == "true"
     if is_htmx:
