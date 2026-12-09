@@ -292,3 +292,45 @@ def test_calendar_add_event_appears_on_calendar_delete(live_server, make_authent
     page.get_by_role("button", name="Delete Event").click()
     page.wait_for_url(f"{live_server.url}/calendar/")
     expect(page.locator(".fc-event-title", has_text=title)).not_to_be_visible()
+
+
+def test_calendar_repeating_event_delete_one_then_all(live_server, make_authenticated_page):
+    """#424 — a daily series shows one entry per day; deleting "This event"
+    from one occurrence removes only that day, "All events" removes the rest."""
+    page, _user, _account = make_authenticated_page(tier="family")
+
+    title = "Morning Walk"
+    today = datetime.date.today()
+    window = (
+        f"{live_server.url}/calendar/events.json"
+        f"?start={today.isoformat()}T00:00:00&end={(today + datetime.timedelta(days=5)).isoformat()}T00:00:00"
+    )
+
+    def occurrences():
+        return [e for e in page.request.get(window).json() if e["title"] == title]
+
+    page.goto(f"{live_server.url}/calendar/event/add/")
+    page.fill("#id_title", title)
+    page.fill("#id_start", f"{today.isoformat()}T12:00")
+    page.fill("#id_end", f"{today.isoformat()}T12:30")
+    page.select_option("#id_recurrence", "daily")
+    page.check("input[name=ends][value=after]")
+    page.fill("#id_recurrence_count", "3")
+    _submit(page)
+    page.wait_for_url(f"{live_server.url}/calendar/")
+    assert len(occurrences()) == 3
+
+    page.locator(".fc-event-title", has_text=title).first.click()
+    expect(page.get_by_text("Daily, 3 times")).to_be_visible()
+    page.get_by_role("link", name="Delete").click()
+    page.check("input[name=scope][value=one]")
+    page.get_by_role("button", name="Delete Event").click()
+    page.wait_for_url(f"{live_server.url}/calendar/")
+    assert len(occurrences()) == 2
+
+    page.locator(".fc-event-title", has_text=title).first.click()
+    page.get_by_role("link", name="Delete").click()
+    page.check("input[name=scope][value=all]")
+    page.get_by_role("button", name="Delete Event").click()
+    page.wait_for_url(f"{live_server.url}/calendar/")
+    assert occurrences() == []
