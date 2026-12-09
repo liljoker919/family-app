@@ -124,8 +124,23 @@ def weekday_dates(codes, start_date, end_date):
     return [d.date() for d in rule.between(datetime.combine(start_date, time.min), datetime.combine(end_date, time.min), inc=True) if d.date() < end_date]
 
 
+def next_due_date(freq, interval, weekdays, anchor, until=None, after=None):
+    """Date-only repeat (#425, recurring tasks): the first occurrence of the
+    rule anchored on `anchor` that falls strictly after `after` (defaults to
+    `anchor` itself), or None once the rule has passed `until`."""
+    days = [rrule_weekday(WEEKDAY_CODES.index(c)) for c in (weekdays or []) if c in WEEKDAY_CODES]
+    kwargs = {"dtstart": datetime.combine(anchor, time.min), "interval": max(1, interval or 1)}
+    if freq == "weekly" and days:
+        kwargs["byweekday"] = days
+    if until:
+        kwargs["until"] = datetime.combine(until, time.max)
+    nxt = rrule(_FREQ[freq], **kwargs).after(datetime.combine(after or anchor, time.max))
+    return nxt.date() if nxt else None
+
+
 def describe(event):
-    """Human-readable summary, e.g. "Every 2 weeks on Tue, Thu, until Jun 1, 2027"."""
+    """Human-readable summary, e.g. "Every 2 weeks on Tue, Thu, until Jun 1, 2027".
+    Works for anything with the recurrence_* fields (events and tasks)."""
     if not event.recurrence:
         return ""
     interval = max(1, event.recurrence_interval or 1)
@@ -138,6 +153,6 @@ def describe(event):
         text += " on " + ", ".join(_WEEKDAY_LABELS[c] for c in ordered)
     if event.recurrence_until:
         text += f", until {event.recurrence_until:%b} {event.recurrence_until.day}, {event.recurrence_until.year}"
-    elif event.recurrence_count:
+    elif getattr(event, "recurrence_count", None):
         text += f", {event.recurrence_count} times"
     return text

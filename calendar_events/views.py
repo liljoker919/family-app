@@ -275,7 +275,7 @@ def collect_events(account, start_dt, end_dt):
 
         task_qs = FamilyTask.objects.filter(account=account).exclude(
             status="COMPLETED"
-        ).exclude(due_date__isnull=True).select_related("assigned_to")
+        ).exclude(due_date__isnull=True).select_related("assigned_to", "assigned_member")
         if start_dt:
             task_qs = task_qs.filter(due_date__gte=start_dt.date())
         if end_dt:
@@ -293,10 +293,7 @@ def collect_events(account, start_dt, end_dt):
                     "type": "task",
                     "status": t.get_status_display(),
                     "priority": t.get_priority_display(),
-                    "assignedTo": (
-                        t.assigned_to.get_full_name() or t.assigned_to.username
-                        if t.assigned_to else "Unassigned"
-                    ),
+                    "assignedTo": t.assignee_name or "Unassigned",
                 },
             })
     except Exception:
