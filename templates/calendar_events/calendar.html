@@ -264,6 +264,19 @@
 
       modalActions.innerHTML = '';
 
+    } else if (p.type === 'icloud' || p.type === 'yahoo') {
+      /* ── iCloud / Yahoo calendar event (#440) ── */
+      const isIcloud = p.type === 'icloud';
+      modalBadge.className = isIcloud
+        ? 'mt-0.5 shrink-0 inline-flex items-center rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-700'
+        : 'mt-0.5 shrink-0 inline-flex items-center rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-700';
+      modalBadge.textContent = isIcloud ? 'iCloud Calendar' : 'Yahoo Calendar';
+
+      if (p.description) modalBody.innerHTML += row('Description', esc(p.description));
+      if (p.location)    modalBody.innerHTML += row('Location',    esc(p.location));
+
+      modalActions.innerHTML = '';
+
     } else if (p.type === 'course') {
       /* ── Class meeting block ── */
       modalBadge.className =

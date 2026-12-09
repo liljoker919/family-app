@@ -1,3 +1,4 @@
+import re
 from urllib.parse import urlparse
 
 from django.db import models
@@ -11,7 +12,23 @@ ALLOWED_ICAL_HOSTS = {
     "outlook.live.com",
     "outlook.office365.com",
     "outlook.office.com",
+    "calendar.yahoo.com",  # #440
 }
+# #440 — iCloud serves published calendars from numbered partition hosts
+# (p01-caldav.icloud.com ... p200+-caldav.icloud.com). Anchored full match,
+# so "p01-caldav.icloud.com.evil.example" doesn't pass.
+_ICLOUD_ICAL_HOST = re.compile(r"p\d{1,3}-caldav\.icloud\.com")
+
+
+def normalize_ical_url(url):
+    """iCloud (and some other apps) share calendars as webcal:// links,
+    which are just https:// under another name — browsers and requests
+    don't fetch webcal:// directly. Returns the https:// form."""
+    url = (url or "").strip()
+    for prefix in ("webcals://", "webcal://"):
+        if url.lower().startswith(prefix):
+            return "https://" + url[len(prefix):]
+    return url
 
 
 def is_allowed_ical_host(url):
@@ -19,19 +36,30 @@ def is_allowed_ical_host(url):
         parsed = urlparse(url)
     except ValueError:
         return False
-    return parsed.scheme == "https" and parsed.hostname in ALLOWED_ICAL_HOSTS
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    host = parsed.hostname
+    return host in ALLOWED_ICAL_HOSTS or _ICLOUD_ICAL_HOST.fullmatch(host) is not None
 
 
 class ExternalCalendarFeed(models.Model):
-    """A per-account iCal feed URL (Google or Outlook "secret address in
-    iCal format") to pull read-only events from — see #338. Unlike the
+    """A per-account iCal feed URL (Google/Outlook "secret address in iCal
+    format", an iCloud public calendar link, or a Yahoo ICS link — #440) to
+    pull read-only events from — see #338. Unlike the
     original 7 root models, this one is new with no legacy single-tenant
     data to backfill, so account is required from the start rather than
     nullable."""
 
     PROVIDER_GOOGLE = "google"
     PROVIDER_OUTLOOK = "outlook"
-    PROVIDER_CHOICES = [(PROVIDER_GOOGLE, "Google Calendar"), (PROVIDER_OUTLOOK, "Outlook")]
+    PROVIDER_ICLOUD = "icloud"
+    PROVIDER_YAHOO = "yahoo"
+    PROVIDER_CHOICES = [
+        (PROVIDER_GOOGLE, "Google Calendar"),
+        (PROVIDER_OUTLOOK, "Outlook"),
+        (PROVIDER_ICLOUD, "iCloud (Apple Calendar)"),
+        (PROVIDER_YAHOO, "Yahoo Calendar"),
+    ]
 
     account = models.ForeignKey(
         "core.FamilyAccount",
