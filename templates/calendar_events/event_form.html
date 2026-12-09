@@ -28,6 +28,19 @@
     <form method="post" class="p-6 space-y-5">
       {% csrf_token %}
 
+      {% if occurrence %}
+      <!-- Edit scope for one occurrence of a repeating event (#424) -->
+      <fieldset class="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
+        <legend class="px-1 text-sm font-medium text-gray-900">This event repeats. Apply changes to:</legend>
+        <div class="mt-1 space-y-1.5 text-sm text-gray-700">
+          {% for radio in form.scope %}
+          <label class="flex items-center gap-2 cursor-pointer">{{ radio.tag }} {{ radio.choice_label }}</label>
+          {% endfor %}
+        </div>
+        {% if form.scope.errors %}<p class="mt-1 text-xs text-red-600">{{ form.scope.errors.0 }}</p>{% endif %}
+      </fieldset>
+      {% endif %}
+
       <!-- Title -->
       <div>
         <label for="{{ form.title.id_for_label }}" class="block text-sm font-medium text-gray-700">
@@ -77,6 +90,56 @@
         </label>
         {{ form.timezone }}
         {% if form.timezone.errors %}<p class="mt-1 text-xs text-red-600">{{ form.timezone.errors.0 }}</p>{% endif %}
+      </div>
+
+      <!-- Repeat (#424) -->
+      <div id="repeat-section" class="space-y-4 rounded-lg border border-gray-200 px-4 py-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label for="{{ form.recurrence.id_for_label }}" class="block text-sm font-medium text-gray-700">Repeat</label>
+            {{ form.recurrence }}
+          </div>
+          <div id="interval-container">
+            <label for="{{ form.recurrence_interval.id_for_label }}" class="block text-sm font-medium text-gray-700">
+              Every <span id="interval-unit" class="font-normal text-gray-500"></span>
+            </label>
+            {{ form.recurrence_interval }}
+            {% if form.recurrence_interval.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_interval.errors.0 }}</p>{% endif %}
+          </div>
+        </div>
+
+        <div id="weekdays-container">
+          <span class="block text-sm font-medium text-gray-700">On</span>
+          <div class="mt-1 flex flex-wrap gap-2">
+            {% for box in form.recurrence_weekdays %}
+            <label class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm text-gray-700 cursor-pointer">
+              {{ box.tag }} {{ box.choice_label }}
+            </label>
+            {% endfor %}
+          </div>
+          <p class="mt-1 text-xs text-gray-500">Leave blank to repeat on the start date's weekday.</p>
+        </div>
+
+        <div id="ends-container">
+          <span class="block text-sm font-medium text-gray-700">Ends</span>
+          <div class="mt-1 flex flex-wrap items-center gap-4 text-sm text-gray-700">
+            {% for radio in form.ends %}
+            <label class="inline-flex items-center gap-2 cursor-pointer">{{ radio.tag }} {{ radio.choice_label }}</label>
+            {% endfor %}
+          </div>
+          <div class="mt-2 grid grid-cols-2 gap-4">
+            <div id="until-container">
+              <label for="{{ form.recurrence_until.id_for_label }}" class="block text-sm font-medium text-gray-700">End date</label>
+              {{ form.recurrence_until }}
+              {% if form.recurrence_until.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_until.errors.0 }}</p>{% endif %}
+            </div>
+            <div id="count-container">
+              <label for="{{ form.recurrence_count.id_for_label }}" class="block text-sm font-medium text-gray-700">Occurrences</label>
+              {{ form.recurrence_count }}
+              {% if form.recurrence_count.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_count.errors.0 }}</p>{% endif %}
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Notes -->
@@ -130,6 +193,31 @@
 
   allDayCb.addEventListener('change', applyAllDay);
   applyAllDay(); // apply on page load for edit forms
+
+  /* ── Repeat section (#424) ── */
+  const recurrence   = document.getElementById('id_recurrence');
+  const units        = { daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)', yearly: 'year(s)' };
+  const show         = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+  const endsValue    = () => (document.querySelector('input[name="ends"]:checked') || {}).value || 'never';
+  const scopeValue   = () => (document.querySelector('input[name="scope"]:checked') || {}).value;
+
+  function applyRepeat() {
+    const freq = recurrence.value;
+    const repeating = freq !== '';
+    document.getElementById('interval-unit').textContent = units[freq] || '';
+    show('interval-container', repeating);
+    show('weekdays-container', freq === 'weekly');
+    show('ends-container', repeating);
+    show('until-container', repeating && endsValue() === 'on');
+    show('count-container', repeating && endsValue() === 'after');
+    // A one-off edit of a single occurrence never repeats on its own.
+    show('repeat-section', scopeValue() !== 'one');
+  }
+
+  recurrence.addEventListener('change', applyRepeat);
+  document.querySelectorAll('input[name="ends"], input[name="scope"]')
+    .forEach((el) => el.addEventListener('change', applyRepeat));
+  applyRepeat();
 }());
 </script>
 {% endblock %}

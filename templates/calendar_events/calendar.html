@@ -185,16 +185,21 @@
         'mt-0.5 shrink-0 inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-700';
       modalBadge.textContent = 'Family Event';
 
+      if (p.repeats) {
+        modalBody.innerHTML += row('Repeats', esc(p.repeats));
+      }
       if (p.notes) {
         modalBody.innerHTML += row('Notes', esc(p.notes));
       }
 
+      // #424 — for a repeating event, Edit/Delete act on the clicked occurrence.
+      const occ = p.occurrence ? `?occurrence=${encodeURIComponent(p.occurrence)}` : '';
       modalActions.innerHTML = `
-        <a href="${eventEditUrl(p.pk)}"
+        <a href="${eventEditUrl(p.pk)}${occ}"
            class="flex-1 text-center rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-medium text-white hover:bg-brand-terracotta-hover transition-colors">
           Edit
         </a>
-        <a href="${eventDeleteUrl(p.pk)}"
+        <a href="${eventDeleteUrl(p.pk)}${occ}"
            class="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
           Delete
         </a>`;
