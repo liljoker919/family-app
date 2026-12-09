@@ -1,5 +1,13 @@
 from django.urls import path
 
+from .member_views import (
+    FamilyMemberCreateView,
+    FamilyMemberDeleteView,
+    FamilyMemberListView,
+    FamilyMemberMoveView,
+    FamilyMemberUpdateView,
+)
+
 from .views import (
     AccountDeleteView,
     AvatarUploadView,
@@ -40,6 +48,11 @@ urlpatterns = [
     path("onboarding/invite/", OnboardingInviteView.as_view(), name="onboarding_invite"),
     path("onboarding/plan/", OnboardingPlanView.as_view(), name="onboarding_plan"),
     path("onboarding/complete/", OnboardingCompleteView.as_view(), name="onboarding_complete"),
+    path("family/", FamilyMemberListView.as_view(), name="member_list"),
+    path("family/add/", FamilyMemberCreateView.as_view(), name="member_create"),
+    path("family/<int:pk>/edit/", FamilyMemberUpdateView.as_view(), name="member_update"),
+    path("family/<int:pk>/delete/", FamilyMemberDeleteView.as_view(), name="member_delete"),
+    path("family/<int:pk>/move/<str:direction>/", FamilyMemberMoveView.as_view(), name="member_move"),
     path("invite/", InviteMembersView.as_view(), name="invite_members"),
     path("invite/send/", SendInviteView.as_view(), name="send_invite"),
     path("profile/", ProfileView.as_view(), name="profile"),

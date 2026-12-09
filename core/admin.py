@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import User
 
-from .models import EmailVerification, FamilyAccount, FamilyMembership
+from .models import EmailVerification, FamilyAccount, FamilyMember, FamilyMembership
 
 admin.site.unregister(User)
 
@@ -26,6 +26,14 @@ class FamilyMembershipAdmin(admin.ModelAdmin):
     list_display = ["user", "account", "role", "joined_at"]
     list_filter = ["role"]
     search_fields = ["user__username", "account__name"]
+
+
+@admin.register(FamilyMember)
+class FamilyMemberAdmin(admin.ModelAdmin):
+    list_display = ["name", "account", "is_kid", "user", "color", "sort_order"]
+    list_filter = ["is_kid"]
+    search_fields = ["name", "account__name", "user__username"]
+    raw_id_fields = ["account", "user"]
 
 
 @admin.register(User)

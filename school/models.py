@@ -1,6 +1,5 @@
 from datetime import date
 
-from django.conf import settings
 from django.db import models
 from simple_history.models import HistoricalRecords
 
@@ -14,16 +13,13 @@ class Student(models.Model):
     name = models.CharField(max_length=100)
     school_name = models.CharField(max_length=150, blank=True)
     grade_level = models.CharField(max_length=30, blank=True)
-    # #404 — set once a parent grants this kid their own login (see
-    # school.views.GiveAccessView). SET_NULL rather than CASCADE so revoking
-    # access (deleting the User) never takes the Student record or their
-    # assignment history with it.
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="student_profile",
+    # #426 — the kid this school profile belongs to. The kid's login (#404)
+    # lives on member.user. PROTECT so deleting a family member can never
+    # silently take their coursework with it — remove the Student first.
+    member = models.OneToOneField(
+        "core.FamilyMember",
+        on_delete=models.PROTECT,
+        related_name="student",
     )
 
     history = HistoricalRecords()
@@ -33,6 +29,30 @@ class Student(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        """Creates the backing kid FamilyMember on first save, and keeps its
+        name in step with this one (name is mirrored on both until
+        Student.name is dropped in a follow-up)."""
+        from core.models import FamilyMember  # noqa: PLC0415 — avoid import cycle
+
+        if not self.member_id:
+            self.member = FamilyMember.objects.create(account_id=self.account_id, name=self.name, is_kid=True)
+        super().save(*args, **kwargs)
+        FamilyMember.objects.filter(pk=self.member_id).exclude(name=self.name).update(name=self.name)
+
+    @property
+    def user(self):
+        """The kid's login, if a parent has granted one (#407)."""
+        return self.member.user
+
+    @classmethod
+    def for_user(cls, user, account):
+        """The Student record a student-role login belongs to in `account`,
+        or None."""
+        if not user.is_authenticated or not account:
+            return None
+        return cls.objects.filter(account=account, member__user=user).select_related("member").first()
 
 
 class Course(models.Model):
