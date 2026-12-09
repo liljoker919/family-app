@@ -11,12 +11,13 @@ from django.core.mail import send_mail
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.views import View
-from django.views.generic import TemplateView
+from django.views.generic import RedirectView, TemplateView
 from django_ratelimit.decorators import ratelimit
 from invitations.forms import InviteForm
 from invitations.utils import get_invitation_model
@@ -780,3 +781,14 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context.update(build_dashboard_context(self.request))
         return context
+
+
+class FaviconRedirectView(RedirectView):
+    """Browsers request /favicon.ico on their own regardless of the
+    <link rel="icon"> in base.html, which 404'd (#451). Resolved per request
+    rather than at import so a missing static manifest can't break startup."""
+
+    permanent = True
+
+    def get_redirect_url(self, *args, **kwargs):
+        return static("img/favicon.png")

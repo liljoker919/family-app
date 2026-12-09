@@ -2323,3 +2323,10 @@ class LoginRedirectTestCase(TestCase):
             f"{_LOGIN_URL}?next=/calendar/", {"username": "loginkid", "password": "pass12345"},
         )
         self.assertRedirects(response, "/calendar/")
+
+
+class FaviconRedirectTestCase(TestCase):
+    def test_favicon_ico_redirects_to_png(self):
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 301)
+        self.assertTrue(response["Location"].endswith("img/favicon.png"))

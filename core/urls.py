@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    FaviconRedirectView,
     AccountDeleteView,
     AvatarUploadView,
     DashboardView,
@@ -54,6 +55,13 @@ urlpatterns = [
     path("privacy/", PrivacyPolicyView.as_view(), name="privacy_policy"),
     path("terms/", TermsOfServiceView.as_view(), name="terms_of_service"),
     path("robots.txt", RobotsTxtView.as_view(), name="robots_txt"),
+    # Browsers request /favicon.ico on their own regardless of the <link
+    # rel="icon"> in base.html; without this it 404s (#451).
+    path(
+        "favicon.ico",
+        FaviconRedirectView.as_view(),
+        name="favicon",
+    ),
     path("sitemap.xml", SitemapXmlView.as_view(), name="sitemap_xml"),
     path("google6daa5175f98eb867.html", GoogleSiteVerificationView.as_view(), name="google_site_verification"),
 ]

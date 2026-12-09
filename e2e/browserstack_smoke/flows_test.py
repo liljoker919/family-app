@@ -8,6 +8,7 @@ part-way through doesn't leave test data behind on production.
 
 import datetime
 import uuid
+from urllib.parse import urlparse
 
 from playwright.sync_api import expect
 
@@ -45,6 +46,12 @@ def _sweep(page, health, paths):
         response = page.goto(path)
         if response is None or not response.ok:
             problems.append(f"{path}: HTTP {response.status if response else 'no response'}")
+            continue
+        # A redirect elsewhere (e.g. /upgrade/ for a Free-tier account, or
+        # back to login) still ends in a 200, so check where we landed.
+        landed = urlparse(page.url).path
+        if landed != path:
+            problems.append(f"{path}: redirected to {landed}")
             continue
         page.wait_for_load_state("networkidle")
         problems.extend(f"{path}: {p}" for p in health.problems())
