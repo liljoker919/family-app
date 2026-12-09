@@ -73,8 +73,59 @@ class CalendarEvent(models.Model):
     source_type = models.CharField(max_length=50, blank=True)
     source_id = models.PositiveIntegerField(null=True, blank=True)
 
+    # ── Repeats (#424) ───────────────────────────────────────────────────────
+    # Stored as structured fields rather than a raw RRULE string: they map
+    # 1:1 onto dateutil.rrule (see calendar_events.recurrence) and are far
+    # easier to validate and edit in a form. Occurrences are expanded at read
+    # time in the event's own timezone, so a 9:00 AM event stays at 9:00 AM
+    # local time across DST changes.
+    RECURRENCE_NONE = ""
+    RECURRENCE_DAILY = "daily"
+    RECURRENCE_WEEKLY = "weekly"
+    RECURRENCE_MONTHLY = "monthly"
+    RECURRENCE_YEARLY = "yearly"
+    RECURRENCE_CHOICES = [
+        (RECURRENCE_NONE, "Does not repeat"),
+        (RECURRENCE_DAILY, "Daily"),
+        (RECURRENCE_WEEKLY, "Weekly"),
+        (RECURRENCE_MONTHLY, "Monthly"),
+        (RECURRENCE_YEARLY, "Yearly"),
+    ]
+    WEEKDAY_CHOICES = [
+        ("mon", "Mon"),
+        ("tue", "Tue"),
+        ("wed", "Wed"),
+        ("thu", "Thu"),
+        ("fri", "Fri"),
+        ("sat", "Sat"),
+        ("sun", "Sun"),
+    ]
+
+    recurrence = models.CharField(max_length=10, choices=RECURRENCE_CHOICES, blank=True, default=RECURRENCE_NONE)
+    recurrence_interval = models.PositiveSmallIntegerField(default=1)
+    # Weekly only: which weekdays, as codes from WEEKDAY_CHOICES.
+    recurrence_weekdays = models.JSONField(default=list, blank=True)
+    # At most one of these two is set; neither means the series never ends.
+    recurrence_until = models.DateField(null=True, blank=True)
+    recurrence_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    # ISO dates (in the event's timezone) of occurrences skipped via
+    # "delete this event" or replaced by a one-off edit.
+    excluded_dates = models.JSONField(default=list, blank=True)
+
+    # A one-off edit of a single occurrence ("this event" scope) is saved as
+    # its own non-repeating event pointing back at its series. CASCADE so
+    # deleting the whole series removes its edited occurrences too.
+    series = models.ForeignKey(
+        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="overrides"
+    )
+    original_date = models.DateField(null=True, blank=True)
+
     class Meta:
         ordering = ["start"]
 
     def __str__(self):
         return f"{self.title} ({self.start.date()})"
+
+    @property
+    def is_recurring(self):
+        return bool(self.recurrence)

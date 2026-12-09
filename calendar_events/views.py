@@ -5,6 +5,7 @@ import requests
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
@@ -16,6 +17,8 @@ from core.mixins import AccountScopedMixin, AccountStampMixin, SubscriptionRequi
 
 from .forms import CalendarEventForm, ExternalCalendarFeedForm
 from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host
+from . import series as series_ops
+from .recurrence import describe, get_zone, occurrence_on, occurrences, to_wall, weekday_dates
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +110,37 @@ class CalendarView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
     template_name = "calendar_events/calendar.html"
 
 
+def iter_manual_events(account, start_dt, end_dt):
+    """Manual events in the window as (event, occurrence_date, start, end).
+
+    One-off events yield occurrence_date=None. Repeating series (#424) yield
+    one row per occurrence, expanded in the event's own timezone; with no
+    bounded window there is nothing to enumerate, so a series then yields
+    only its first occurrence."""
+    base = CalendarEvent.objects.filter(account=account, event_type="manual")
+
+    singles = base.filter(recurrence="")
+    if start_dt:
+        singles = singles.filter(start__gte=start_dt)
+    if end_dt:
+        singles = singles.filter(start__lt=end_dt)
+    rows = [(evt, None, evt.start, evt.end) for evt in singles]
+
+    series_qs = base.exclude(recurrence="")
+    if end_dt:
+        series_qs = series_qs.filter(start__lt=end_dt)
+    if start_dt:
+        series_qs = series_qs.filter(Q(recurrence_until__isnull=True) | Q(recurrence_until__gte=start_dt.date() - timedelta(days=1)))
+    for evt in series_qs:
+        if start_dt and end_dt:
+            rows.extend((evt, occ_date, start, end) for occ_date, start, end in occurrences(evt, start_dt, end_dt))
+        else:
+            rows.append((evt, to_wall(evt.start, get_zone(evt.timezone)).date(), evt.start, evt.end))
+
+    rows.sort(key=lambda row: row[2])
+    return rows
+
+
 def collect_events(account, start_dt, end_dt):
     if not account:
         # account is nullable until a later migration makes it required —
@@ -115,16 +149,11 @@ def collect_events(account, start_dt, end_dt):
 
     events = []
 
-    # ── Manual CalendarEvents ────────────────────────────────────────────────
-    manual_qs = CalendarEvent.objects.filter(account=account, event_type="manual")
-    if start_dt:
-        manual_qs = manual_qs.filter(start__gte=start_dt)
-    if end_dt:
-        manual_qs = manual_qs.filter(start__lt=end_dt)
-
-    for evt in manual_qs:
+    # ── Manual CalendarEvents (including repeating series, #424) ───────────
+    for evt, occurrence_date, start, end in iter_manual_events(account, start_dt, end_dt):
+        zone = get_zone(evt.timezone)
         payload = {
-            "id": f"manual-{evt.pk}",
+            "id": f"manual-{evt.pk}-{occurrence_date.isoformat()}" if occurrence_date else f"manual-{evt.pk}",
             "title": evt.title,
             "allDay": evt.all_day,
             "color": "#3B82F6",
@@ -134,15 +163,18 @@ def collect_events(account, start_dt, end_dt):
                 "pk": evt.pk,
             },
         }
+        if occurrence_date:
+            payload["extendedProps"]["occurrence"] = occurrence_date.isoformat()
+            payload["extendedProps"]["repeats"] = describe(evt)
         # Pass date-only strings for all-day events — FullCalendar infers allDay from the absence of a time component
         if evt.all_day:
-            payload["start"] = evt.start.date().isoformat()
-            if evt.end:
-                payload["end"] = evt.end.date().isoformat()
+            payload["start"] = to_wall(start, zone).date().isoformat()
+            if end:
+                payload["end"] = to_wall(end, zone).date().isoformat()
         else:
-            payload["start"] = evt.start.isoformat()
-            if evt.end:
-                payload["end"] = evt.end.isoformat()
+            payload["start"] = start.isoformat()
+            if end:
+                payload["end"] = end.isoformat()
 
         events.append(payload)
 
@@ -268,25 +300,16 @@ def collect_events(account, start_dt, end_dt):
     except Exception:
         logger.exception("Family tasks calendar fetch failed")
 
-    # ── Course meeting blocks (recurring, expanded day-by-day within the
-    # requested window — no RRULE support anywhere in this codebase yet) ────
+    # ── Course meeting blocks (weekly, via the shared repeat helper) ───────
     try:
         from school.models import Course  # noqa: PLC0415
 
         # Recurrence has to be expanded against a bounded window; skip
         # entirely if the caller didn't provide one (nothing to enumerate).
         if start_dt and end_dt:
-            courses = list(
-                Course.objects.filter(account=account).exclude(meeting_days=[]).select_related("student")
-            )
-            weekday_codes = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-            current = start_dt.date()
-            last = end_dt.date()
-            while current < last:
-                code = weekday_codes[current.weekday()]
-                for course in courses:
-                    if code not in course.meeting_days:
-                        continue
+            courses = Course.objects.filter(account=account).exclude(meeting_days=[]).select_related("student")
+            for course in courses:
+                for current in weekday_dates(course.meeting_days, start_dt.date(), end_dt.date()):
                     payload = {
                         "id": f"course-{course.pk}-{current.isoformat()}",
                         "title": f"📚 {course.name}",
@@ -306,7 +329,6 @@ def collect_events(account, start_dt, end_dt):
                         payload["start"] = current.isoformat()
                         payload["allDay"] = True
                     events.append(payload)
-                current += timedelta(days=1)
     except Exception:
         logger.exception("Course meeting block calendar fetch failed")
 
@@ -397,17 +419,88 @@ class EventCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountStam
         return initial
 
 
+def _requested_occurrence(request, event):
+    """(date, start, end) for the ?occurrence=YYYY-MM-DD a repeating event
+    was opened with, or None if absent, malformed, or not an occurrence of
+    this series."""
+    if not event.is_recurring:
+        return None
+    occ_date = parse_date(request.GET.get("occurrence", "") or "")
+    if not occ_date or occ_date.isoformat() in event.excluded_dates:
+        return None
+    found = occurrence_on(event, occ_date)
+    return (occ_date, *found) if found else None
+
+
 class EventUpdateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountScopedMixin, UpdateView):
     model = CalendarEvent
     form_class = CalendarEventForm
     template_name = "calendar_events/event_form.html"
     success_url = reverse_lazy("calendar_events:calendar")
 
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        self.occurrence = _requested_occurrence(self.request, obj)
+        return obj
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["occurrence"] = self.occurrence
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["occurrence"] = self.occurrence
+        return context
+
+    def form_valid(self, form):
+        if self.occurrence is None:
+            return super().form_valid(form)
+
+        occ_date, occ_start, _ = self.occurrence
+        # form.instance already carries the submitted values; act on the
+        # series as stored.
+        stored = CalendarEvent.objects.get(pk=self.object.pk)
+        scope = form.cleaned_data["scope"]
+        if scope == CalendarEventForm.SCOPE_ONE:
+            series_ops.edit_one(stored, occ_date, form.cleaned_data)
+        elif scope == CalendarEventForm.SCOPE_FOLLOWING:
+            series_ops.edit_following(stored, occ_date, form.cleaned_data)
+        else:
+            series_ops.edit_all(stored, occ_date, occ_start, form.cleaned_data)
+        return redirect(self.success_url)
+
 
 class EventDeleteView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountScopedMixin, DeleteView):
     model = CalendarEvent
     template_name = "calendar_events/event_confirm_delete.html"
     success_url = reverse_lazy("calendar_events:calendar")
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        self.occurrence = _requested_occurrence(self.request, obj)
+        return obj
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["occurrence"] = self.occurrence
+        context["scope_choices"] = CalendarEventForm.SCOPE_CHOICES
+        context["repeats"] = describe(self.object)
+        return context
+
+    def form_valid(self, form):
+        if self.occurrence is None:
+            return super().form_valid(form)
+
+        occ_date = self.occurrence[0]
+        scope = self.request.POST.get("scope", CalendarEventForm.SCOPE_ONE)
+        if scope == CalendarEventForm.SCOPE_ALL:
+            self.object.delete()
+        elif scope == CalendarEventForm.SCOPE_FOLLOWING:
+            series_ops.delete_following(self.object, occ_date)
+        else:
+            series_ops.delete_one(self.object, occ_date)
+        return redirect(self.success_url)
 
 
 class FeedSettingsView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):

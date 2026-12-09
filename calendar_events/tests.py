@@ -1,12 +1,14 @@
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import date as _date, datetime, timedelta, timezone as dt_timezone
 from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 
 from core.models import FamilyAccount, FamilyMembership
 
-from .models import ExternalCalendarFeed, is_allowed_ical_host
+from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host
+from .recurrence import describe, occurrences, weekday_dates
 from .views import _fetch_ical_events, collect_events
 
 User = get_user_model()
@@ -354,3 +356,299 @@ class CollectEventsSchoolTestCase(TestCase):
 
         events = collect_events(self.account, self.window_start, self.window_end)
         self.assertFalse(any(e["extendedProps"]["type"] == "assignment" for e in events))
+
+
+# ── #424 Repeating events ─────────────────────────────────────────────────────
+
+_NY = ZoneInfo("America/New_York")
+
+
+def _ny(y, m, d, h=0, mi=0):
+    return datetime(y, m, d, h, mi, tzinfo=_NY)
+
+
+class _RecurringBase(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="rec_user", password="pass12345")
+        self.account = FamilyAccount.objects.create(
+            name="Rec Family", slug="rec-family", owner=self.user, tier=FamilyAccount.TIER_FAMILY,
+        )
+        FamilyMembership.objects.create(account=self.account, user=self.user, role="owner")
+        self.client.login(username="rec_user", password="pass12345")
+
+    def make(self, **kwargs):
+        defaults = {
+            "account": self.account,
+            "title": "Soccer",
+            "start": _ny(2026, 12, 1, 17),  # Tuesday
+            "end": _ny(2026, 12, 1, 18),
+            "timezone": "America/New_York",
+            "recurrence": "weekly",
+            "recurrence_weekdays": ["tue", "thu"],
+        }
+        defaults.update(kwargs)
+        return CalendarEvent.objects.create(**defaults)
+
+    def dates(self, event, start, end):
+        return [d for d, _, _ in occurrences(event, start, end)]
+
+
+class RecurrenceExpansionTestCase(_RecurringBase):
+    def test_weekly_tue_thu_every_week_in_window(self):
+        event = self.make()
+        got = self.dates(event, _ny(2026, 12, 1), _ny(2026, 12, 16))
+        self.assertEqual(got, [_date(2026, 12, d) for d in (1, 3, 8, 10, 15)])
+
+    def test_stays_at_local_time_across_dst(self):
+        event = self.make(start=_ny(2026, 10, 27, 9), end=_ny(2026, 10, 27, 10), recurrence_weekdays=["tue"])
+        occ = occurrences(event, _ny(2026, 10, 26), _ny(2026, 11, 5))
+        before, after = occ[0][1], occ[1][1]  # Oct 27 (EDT) and Nov 3 (EST)
+        self.assertEqual((before.astimezone(_NY).hour, after.astimezone(_NY).hour), (9, 9))
+        self.assertEqual(before.astimezone(dt_timezone.utc).hour, 13)
+        self.assertEqual(after.astimezone(dt_timezone.utc).hour, 14)
+
+    def test_excluded_date_is_skipped(self):
+        event = self.make(excluded_dates=["2026-12-03"])
+        self.assertNotIn(_date(2026, 12, 3), self.dates(event, _ny(2026, 12, 1), _ny(2026, 12, 9)))
+
+    def test_until_and_count_bound_the_series(self):
+        until = self.make(recurrence_until=_date(2026, 12, 8))
+        self.assertEqual(self.dates(until, _ny(2026, 12, 1), _ny(2027, 1, 1))[-1], _date(2026, 12, 8))
+        counted = self.make(recurrence_count=3)
+        self.assertEqual(len(self.dates(counted, _ny(2026, 12, 1), _ny(2027, 1, 1))), 3)
+
+    def test_interval_and_monthly(self):
+        biweekly = self.make(recurrence_interval=2, recurrence_weekdays=["tue"])
+        self.assertEqual(
+            self.dates(biweekly, _ny(2026, 12, 1), _ny(2026, 12, 31)),
+            [_date(2026, 12, 1), _date(2026, 12, 15), _date(2026, 12, 29)],
+        )
+        monthly = self.make(recurrence="monthly", recurrence_weekdays=[])
+        self.assertEqual(
+            self.dates(monthly, _ny(2026, 12, 1), _ny(2027, 3, 2)),
+            [_date(2026, 12, 1), _date(2027, 1, 1), _date(2027, 2, 1), _date(2027, 3, 1)],
+        )
+
+    def test_occurrence_overlapping_window_start_is_included(self):
+        event = self.make(recurrence="daily", recurrence_weekdays=[], start=_ny(2026, 12, 1, 23), end=_ny(2026, 12, 2, 1))
+        self.assertIn(_date(2026, 12, 1), self.dates(event, _ny(2026, 12, 2), _ny(2026, 12, 3)))
+
+    def test_describe(self):
+        self.assertEqual(describe(self.make()), "Every week on Tue, Thu")
+        self.assertEqual(
+            describe(self.make(recurrence_interval=2, recurrence_until=_date(2027, 6, 1))),
+            "Every 2 weeks on Tue, Thu, until Jun 1, 2027",
+        )
+        self.assertEqual(describe(self.make(recurrence="daily", recurrence_weekdays=[], recurrence_count=5)), "Daily, 5 times")
+
+    def test_weekday_dates(self):
+        self.assertEqual(
+            weekday_dates(["mon", "wed"], _date(2026, 12, 7), _date(2026, 12, 14)),
+            [_date(2026, 12, 7), _date(2026, 12, 9)],
+        )
+
+
+class RecurringCalendarFeedTestCase(_RecurringBase):
+    def test_feed_has_one_entry_per_occurrence(self):
+        event = self.make()
+        events = collect_events(self.account, _ny(2026, 12, 1), _ny(2026, 12, 8))
+        manual = [e for e in events if e["extendedProps"]["type"] == "manual"]
+        self.assertEqual([e["id"] for e in manual], [f"manual-{event.pk}-2026-12-01", f"manual-{event.pk}-2026-12-03"])
+        self.assertEqual(manual[1]["extendedProps"]["occurrence"], "2026-12-03")
+        self.assertEqual(manual[1]["extendedProps"]["repeats"], "Every week on Tue, Thu")
+
+    def test_one_off_events_unchanged(self):
+        event = self.make(recurrence="", recurrence_weekdays=[])
+        events = collect_events(self.account, _ny(2026, 12, 1), _ny(2026, 12, 8))
+        self.assertEqual([e["id"] for e in events if e["extendedProps"]["type"] == "manual"], [f"manual-{event.pk}"])
+
+    def test_series_started_before_window_appears(self):
+        self.make(start=_ny(2026, 1, 6, 17), end=_ny(2026, 1, 6, 18))
+        events = collect_events(self.account, _ny(2026, 12, 1), _ny(2026, 12, 8))
+        self.assertEqual(len([e for e in events if e["extendedProps"]["type"] == "manual"]), 2)
+
+    def test_dashboard_today_includes_occurrence(self):
+        from core.dashboard_data import _schedule_events  # noqa: PLC0415
+        from django.utils import timezone as dj_tz  # noqa: PLC0415
+
+        today = dj_tz.localdate()
+        start = datetime.combine(today - timedelta(days=14), datetime.min.time()).replace(hour=17, tzinfo=_NY)
+        self.make(title="Daily walk", recurrence="daily", recurrence_weekdays=[], start=start, end=start + timedelta(hours=1))
+        titles = [e["title"] for e in _schedule_events(self.account) if e["day"] == "Today"]
+        self.assertIn("Daily walk", titles)
+
+
+class EventFormRecurrenceTestCase(_RecurringBase):
+    def _post(self, **overrides):
+        data = {
+            "title": "Piano", "notes": "", "start": "2026-12-01T09:00", "end": "2026-12-01T10:00",
+            "timezone": "America/New_York", "recurrence": "weekly", "recurrence_interval": "1", "ends": "never",
+        }
+        data.update(overrides)
+        return self.client.post("/calendar/event/add/", data)
+
+    def test_weekly_without_weekdays_uses_start_weekday(self):
+        self._post()
+        self.assertEqual(CalendarEvent.objects.get(title="Piano").recurrence_weekdays, ["tue"])
+
+    def test_time_is_read_in_the_events_timezone(self):
+        self._post(timezone="America/Chicago", recurrence="")
+        start = CalendarEvent.objects.get(title="Piano").start
+        self.assertEqual(start.astimezone(ZoneInfo("America/Chicago")).hour, 9)
+        self.assertEqual(start.astimezone(dt_timezone.utc).hour, 15)
+
+    def test_rejects_unknown_timezone(self):
+        response = self._post(timezone="Mars/Olympus")
+        self.assertContains(response, "Enter a timezone like America/New_York.")
+
+    def test_ends_on_requires_date_not_before_start(self):
+        self.assertContains(self._post(ends="on"), "Pick the date the event stops repeating.")
+        self.assertContains(self._post(ends="on", recurrence_until="2026-11-01"), "can&#x27;t be before the event starts")
+
+    def test_ends_after_keeps_count_and_clears_until(self):
+        self._post(ends="after", recurrence_count="4", recurrence_until="2027-01-01")
+        event = CalendarEvent.objects.get(title="Piano")
+        self.assertEqual((event.recurrence_count, event.recurrence_until), (4, None))
+
+    def test_no_repeat_clears_rule(self):
+        self._post(recurrence="", recurrence_weekdays=["mon"], ends="after", recurrence_count="4")
+        event = CalendarEvent.objects.get(title="Piano")
+        self.assertEqual((event.recurrence, event.recurrence_weekdays, event.recurrence_count), ("", [], None))
+
+    def test_edit_form_shows_occurrence_and_scope(self):
+        event = self.make()
+        response = self.client.get(f"/calendar/event/{event.pk}/edit/?occurrence=2026-12-10")
+        self.assertContains(response, "This event repeats. Apply changes to:")
+        self.assertContains(response, 'value="2026-12-10T17:00"')
+
+    def test_bogus_occurrence_falls_back_to_plain_edit(self):
+        event = self.make()
+        response = self.client.get(f"/calendar/event/{event.pk}/edit/?occurrence=2026-12-09")  # a Wednesday
+        self.assertNotContains(response, "This event repeats")
+
+
+class SeriesEditScopeTestCase(_RecurringBase):
+    def _edit(self, event, occurrence, scope, **overrides):
+        data = {
+            "title": "Soccer", "notes": "", "start": f"{occurrence}T17:00", "end": f"{occurrence}T18:00",
+            "timezone": "America/New_York", "recurrence": "weekly", "recurrence_interval": "1",
+            "recurrence_weekdays": ["tue", "thu"], "ends": "never", "scope": scope,
+        }
+        data.update(overrides)
+        return self.client.post(f"/calendar/event/{event.pk}/edit/?occurrence={occurrence}", data)
+
+    def _titles_by_date(self):
+        events = collect_events(self.account, _ny(2026, 12, 1), _ny(2026, 12, 16))
+        return {e["start"][:10]: e["title"] for e in events if e["extendedProps"]["type"] == "manual"}
+
+    def test_this_event_only(self):
+        event = self.make()
+        response = self._edit(event, "2026-12-08", "one", title="Soccer (moved)", start="2026-12-08T18:30", end="2026-12-08T19:30")
+        self.assertRedirects(response, "/calendar/", fetch_redirect_response=False)
+        event.refresh_from_db()
+        self.assertEqual(event.excluded_dates, ["2026-12-08"])
+        override = CalendarEvent.objects.get(series=event)
+        self.assertEqual((override.title, override.recurrence, override.original_date), ("Soccer (moved)", "", _date(2026, 12, 8)))
+        titles = self._titles_by_date()
+        self.assertEqual(titles["2026-12-08"], "Soccer (moved)")
+        self.assertEqual(titles["2026-12-10"], "Soccer")
+
+    def test_this_and_following(self):
+        event = self.make()
+        self._edit(event, "2026-12-08", "following", title="Soccer (winter)")
+        event.refresh_from_db()
+        self.assertEqual(event.recurrence_until, _date(2026, 12, 7))
+        titles = self._titles_by_date()
+        self.assertEqual(titles["2026-12-03"], "Soccer")
+        self.assertEqual(titles["2026-12-08"], "Soccer (winter)")
+        self.assertEqual(titles["2026-12-15"], "Soccer (winter)")
+
+    def test_this_and_following_carries_remaining_count(self):
+        event = self.make(recurrence_count=6)  # Dec 1, 3, 8, 10, 15, 17
+        self._edit(event, "2026-12-08", "following", ends="after", recurrence_count="6", title="Later")
+        new_series = CalendarEvent.objects.exclude(pk=event.pk).get()
+        self.assertEqual(new_series.recurrence_count, 4)
+
+    def test_all_events_shifts_every_occurrence(self):
+        event = self.make(excluded_dates=["2026-12-10"])
+        self._edit(event, "2026-12-08", "all", title="Soccer!", start="2026-12-08T18:30", end="2026-12-08T19:30")
+        event.refresh_from_db()
+        self.assertEqual(event.title, "Soccer!")
+        self.assertEqual(event.start.astimezone(_NY), _ny(2026, 12, 1, 18, 30))
+        self.assertEqual(event.excluded_dates, ["2026-12-10"])
+        self.assertNotIn("2026-12-10", self._titles_by_date())
+
+    def test_edit_following_on_first_occurrence_edits_all(self):
+        event = self.make()
+        self._edit(event, "2026-12-01", "following", title="Renamed")
+        self.assertEqual(CalendarEvent.objects.count(), 1)
+        event.refresh_from_db()
+        self.assertEqual((event.title, event.recurrence_until), ("Renamed", None))
+
+
+class SeriesDeleteScopeTestCase(_RecurringBase):
+    def _delete(self, event, occurrence, scope):
+        return self.client.post(f"/calendar/event/{event.pk}/delete/?occurrence={occurrence}", {"scope": scope})
+
+    def test_confirm_page_offers_scopes(self):
+        event = self.make()
+        response = self.client.get(f"/calendar/event/{event.pk}/delete/?occurrence=2026-12-08")
+        self.assertContains(response, "This and following events")
+        self.assertContains(response, "Every week on Tue, Thu")
+
+    def test_delete_this_event(self):
+        event = self.make()
+        self._delete(event, "2026-12-08", "one")
+        event.refresh_from_db()
+        self.assertEqual(event.excluded_dates, ["2026-12-08"])
+
+    def test_delete_following(self):
+        event = self.make()
+        CalendarEvent.objects.create(
+            account=self.account, title="moved", start=_ny(2026, 12, 15, 19), series=event, original_date=_date(2026, 12, 15),
+        )
+        self._delete(event, "2026-12-08", "following")
+        event.refresh_from_db()
+        self.assertEqual(event.recurrence_until, _date(2026, 12, 7))
+        self.assertFalse(CalendarEvent.objects.filter(title="moved").exists())
+
+    def test_delete_following_from_first_deletes_series(self):
+        event = self.make()
+        self._delete(event, "2026-12-01", "following")
+        self.assertFalse(CalendarEvent.objects.filter(pk=event.pk).exists())
+
+    def test_delete_all_removes_overrides(self):
+        event = self.make()
+        CalendarEvent.objects.create(account=self.account, title="moved", start=_ny(2026, 12, 9, 19), series=event, original_date=_date(2026, 12, 8))
+        self._delete(event, "2026-12-08", "all")
+        self.assertEqual(CalendarEvent.objects.count(), 0)
+
+    def test_other_family_cannot_delete(self):
+        event = self.make()
+        other = User.objects.create_user(username="rec_other", password="pass12345")
+        other_account = FamilyAccount.objects.create(name="O", slug="rec-other", owner=other, tier=FamilyAccount.TIER_FAMILY)
+        FamilyMembership.objects.create(account=other_account, user=other, role="owner")
+        self.client.login(username="rec_other", password="pass12345")
+        self.assertEqual(self._delete(event, "2026-12-08", "all").status_code, 404)
+        self.assertTrue(CalendarEvent.objects.filter(pk=event.pk).exists())
+
+
+class WeeklyDigestEventsTestCase(_RecurringBase):
+    def test_digest_lists_this_weeks_occurrences(self):
+        from django.core import mail  # noqa: PLC0415
+        from django.core.management import call_command  # noqa: PLC0415
+        from django.utils import timezone as dj_tz  # noqa: PLC0415
+
+        self.user.email = "rec@example.com"
+        self.user.save()
+        start = dj_tz.now().astimezone(_NY).replace(hour=18, minute=0, second=0, microsecond=0) - timedelta(days=30)
+        self.make(title="Family dinner", recurrence="daily", recurrence_weekdays=[], start=start, end=start + timedelta(hours=1))
+
+        call_command("send_weekly_digest")
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "Your week ahead with Hey Famly")
+        body = mail.outbox[0].body
+        self.assertIn("Coming up this week:", body)
+        self.assertGreaterEqual(body.count("Family dinner"), 6)
+        self.assertIn("6:00 PM", body)

@@ -29,14 +29,22 @@
             <div class="flex gap-2">
               <dt class="w-16 shrink-0 text-gray-500">Start</dt>
               <dd class="text-gray-900">
-                {% if object.all_day %}
+                {% if occurrence %}
+                  {{ occurrence.0|date:"N j, Y" }}{% if not object.all_day %}, {{ occurrence.1|date:"g:i a" }}{% else %} (all day){% endif %}
+                {% elif object.all_day %}
                   {{ object.start|date:"N j, Y" }} (all day)
                 {% else %}
                   {{ object.start|date:"N j, Y, g:i a" }}
                 {% endif %}
               </dd>
             </div>
-            {% if object.end and not object.all_day %}
+            {% if object.is_recurring %}
+            <div class="flex gap-2">
+              <dt class="w-16 shrink-0 text-gray-500">Repeats</dt>
+              <dd class="text-gray-900">{{ repeats }}</dd>
+            </div>
+            {% endif %}
+            {% if object.end and not object.all_day and not occurrence %}
             <div class="flex gap-2">
               <dt class="w-16 shrink-0 text-gray-500">End</dt>
               <dd class="text-gray-900">{{ object.end|date:"N j, Y, g:i a" }}</dd>
@@ -53,8 +61,21 @@
         </div>
       </div>
 
-      <form method="post" class="mt-6 flex justify-end gap-3">
+      <form method="post" class="mt-6">
         {% csrf_token %}
+        {% if occurrence %}
+        <fieldset class="mb-5 rounded-lg border border-gray-200 px-4 py-3">
+          <legend class="px-1 text-sm font-medium text-gray-900">Delete:</legend>
+          <div class="mt-1 space-y-1.5 text-sm text-gray-700">
+            {% for value, label in scope_choices %}
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="scope" value="{{ value }}" {% if forloop.first %}checked{% endif %}> {{ label }}
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+        <div class="flex justify-end gap-3">
         <a href="{% url 'calendar_events:calendar' %}"
            class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
           Cancel
@@ -63,6 +84,7 @@
                 class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 transition-colors">
           Delete Event
         </button>
+        </div>
       </form>
     </div>
   </div>
