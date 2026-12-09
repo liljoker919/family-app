@@ -4,7 +4,9 @@ name: E2E Tests
 # live_server with a throwaway database) — replaces the dead JS-based
 # playwright.yml removed in #332.
 #
-# Runs weekly (and on demand), not on every pull request. After a stable
+# Runs nightly (and on demand), not on every pull request. It uses no
+# BrowserStack minutes — that suite is in browserstack-weekly.yml and stays
+# weekly to fit the Automate plan's minute allowance. After a stable
 # report-only rollout (#376) a test failure now fails the run instead of
 # being hidden by continue-on-error.
 #
@@ -13,7 +15,8 @@ name: E2E Tests
 # credentials this workflow doesn't have.
 on:
   schedule:
-    - cron: "0 23 * * 0"
+    # 06:00 UTC daily (1–2 AM US Eastern).
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 jobs:
