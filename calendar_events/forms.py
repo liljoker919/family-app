@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.utils import timezone
 
+from core.models import FamilyMember
+
 from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host, normalize_ical_url
 from .recurrence import WEEKDAY_CODES, get_zone, to_wall
 
@@ -62,11 +64,12 @@ class CalendarEventForm(forms.ModelForm):
     class Meta:
         model = CalendarEvent
         fields = [
-            "title", "notes", "start", "end", "all_day", "timezone",
+            "title", "members", "notes", "start", "end", "all_day", "timezone",
             "recurrence", "recurrence_interval", "recurrence_weekdays", "recurrence_until", "recurrence_count",
         ]
         widgets = {
             "title": forms.TextInput(attrs={"class": _INPUT, "placeholder": "Event title"}),
+            "members": forms.CheckboxSelectMultiple,
             "notes": forms.Textarea(attrs={"class": _TEXTAREA, "rows": 3, "placeholder": "Optional notes…"}),
             "start": forms.DateTimeInput(
                 attrs={"class": _INPUT, "type": "datetime-local"},
@@ -86,15 +89,20 @@ class CalendarEventForm(forms.ModelForm):
             "recurrence_count": forms.NumberInput(attrs={"class": _INPUT, "min": 1, "max": 999, "placeholder": "e.g. 10"}),
         }
         labels = {
+            "members": "Who's going",
             "recurrence": "Repeat",
             "recurrence_interval": "Every",
             "recurrence_until": "End date",
             "recurrence_count": "Occurrences",
         }
 
-    def __init__(self, *args, occurrence=None, **kwargs):
+    def __init__(self, *args, occurrence=None, account=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.occurrence = occurrence
+        # #427 — only this family's members; a lazy-None account offers none.
+        self.fields["members"].queryset = (
+            FamilyMember.objects.filter(account=account) if account else FamilyMember.objects.none()
+        )
         self.fields["recurrence_interval"].required = False
         instance = self.instance
         zone = get_zone(instance.timezone if instance.pk else self.initial.get("timezone") or instance.timezone)
@@ -188,10 +196,17 @@ class ExternalCalendarFeedForm(forms.ModelForm):
 
     class Meta:
         model = ExternalCalendarFeed
-        fields = ["provider", "ical_url"]
+        fields = ["provider", "ical_url", "member"]
         widgets = {
             "provider": forms.Select(attrs={"class": _INPUT}),
         }
+
+    def __init__(self, *args, account=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["member"].queryset = (
+            FamilyMember.objects.filter(account=account) if account else FamilyMember.objects.none()
+        )
+        self.fields["member"].empty_label = "Whole family"
 
     def clean_ical_url(self):
         # #355 — this URL gets fetched server-side, so it's restricted to the

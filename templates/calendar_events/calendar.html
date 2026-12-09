@@ -53,11 +53,31 @@
   <p class="ml-auto text-gray-400">Click a date to add an event &nbsp;·&nbsp; Click an event to view details</p>
 </div>
 
+{% if members %}
+<!-- Member filter chips (#427) — toggling hides/shows that person's events;
+     the selection is remembered in this browser, per user and family. -->
+<div id="member-filters" class="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Show events for">
+  {% for member in members %}
+  <button type="button" data-member-filter="{{ member.pk }}" aria-pressed="true"
+          class="member-chip inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-700 transition-opacity">
+    <span class="inline-block h-3 w-3 rounded-full" style="background-color: {{ member.color }}"></span>
+    {% if member.emoji %}{{ member.emoji }} {% endif %}{{ member.name }}
+  </button>
+  {% endfor %}
+  <button type="button" data-member-filter="everyone" aria-pressed="true"
+          class="member-chip inline-flex items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-700 transition-opacity">
+    <span class="inline-block h-3 w-3 rounded-full bg-blue-500"></span>
+    Everyone
+  </button>
+</div>
+{% endif %}
+
 <!-- Calendar mount point — data attributes carry Django-reversed URLs into JS -->
 <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
   <div id="calendar"
        class="p-4"
        data-url-events="{% url 'calendar_events:events_json' %}"
+       data-filter-key="famly.calendar.hiddenMembers.{{ request.user.pk }}.{{ request.account.pk }}"
        data-url-event-create="{% url 'calendar_events:event_create' %}"
        data-url-event-update="{% url 'calendar_events:event_update' 0 %}"
        data-url-event-delete="{% url 'calendar_events:event_delete' 0 %}"
@@ -178,6 +198,9 @@
     const p = fcEvent.extendedProps;
     modalTitle.textContent = fcEvent.title;
     modalBody.innerHTML = row('Date', fmtDate(fcEvent));
+    if (p.memberNames && p.memberNames.length) {
+      modalBody.innerHTML += row('Who', esc(p.memberNames.join(', ')));
+    }
 
     if (p.type === 'manual') {
       /* ── Family event ── */
@@ -311,6 +334,37 @@
     openModal();
   }
 
+  /* ── Member filters (#427) ───────────────────────────────────────────── */
+  const filterKey = calEl.dataset.filterKey;
+  const chips = Array.from(document.querySelectorAll('[data-member-filter]'));
+  let hidden = new Set();
+  try {
+    hidden = new Set(JSON.parse(localStorage.getItem(filterKey) || '[]').map(String));
+  } catch (e) { /* storage blocked or corrupt: show everything */ }
+
+  /** Hidden once every member on the event is toggled off; events with no
+      members belong to the "Everyone" chip. */
+  function isHidden(memberIds) {
+    if (!memberIds || memberIds.length === 0) return hidden.has('everyone');
+    return memberIds.every((id) => hidden.has(String(id)));
+  }
+
+  function paintChips() {
+    chips.forEach((chip) => {
+      const off = hidden.has(chip.dataset.memberFilter);
+      chip.setAttribute('aria-pressed', off ? 'false' : 'true');
+      chip.classList.toggle('opacity-40', off);
+      chip.classList.toggle('line-through', off);
+    });
+  }
+
+  /** A stripe per member down the left edge of a shared event. */
+  function memberStripe(colors) {
+    const w = 3;
+    const bands = colors.map((c, i) => `${c} ${i * w}px ${(i + 1) * w}px`);
+    return `linear-gradient(90deg, ${bands.join(', ')}, transparent ${colors.length * w}px)`;
+  }
+
   /* ── FullCalendar ─────────────────────────────────────────────────────── */
   const calendar = new FullCalendar.Calendar(calEl, {
     initialView: 'dayGridMonth',
@@ -338,6 +392,12 @@
 
     events: urlEvents,
 
+    /** Apply the member filter to freshly fetched events */
+    eventDataTransform: function (data) {
+      if (isHidden((data.extendedProps || {}).memberIds)) data.display = 'none';
+      return data;
+    },
+
     /** Open detail modal on click */
     eventClick: function (info) {
       info.jsEvent.preventDefault();
@@ -352,10 +412,34 @@
     /** Native tooltip with full title for truncated events */
     eventDidMount: function (info) {
       info.el.title = info.event.title;
+      const colors = info.event.extendedProps.memberColors || [];
+      if (colors.length > 1) {
+        const dot = info.el.querySelector('.fc-daygrid-event-dot, .fc-list-event-dot');
+        if (dot) {
+          dot.style.borderColor = 'transparent';
+          dot.style.backgroundImage = `conic-gradient(${colors.map((c, i) => `${c} ${i / colors.length * 100}% ${(i + 1) / colors.length * 100}%`).join(', ')})`;
+        } else {
+          info.el.style.backgroundImage = memberStripe(colors);
+          info.el.style.paddingLeft = `${colors.length * 3}px`;
+        }
+      }
     },
   });
 
   calendar.render();
+
+  paintChips();
+  chips.forEach((chip) => chip.addEventListener('click', () => {
+    const id = chip.dataset.memberFilter;
+    if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+    try { localStorage.setItem(filterKey, JSON.stringify([...hidden])); } catch (e) { /* ignore */ }
+    paintChips();
+    calendar.batchRendering(() => {
+      calendar.getEvents().forEach((ev) => {
+        ev.setProp('display', isHidden(ev.extendedProps.memberIds) ? 'none' : 'auto');
+      });
+    });
+  }));
 }());
 </script>
 {% endblock %}

@@ -50,6 +50,26 @@
         {% if form.title.errors %}<p class="mt-1 text-xs text-red-600">{{ form.title.errors.0 }}</p>{% endif %}
       </div>
 
+      <!-- Who's going (#427) -->
+      {% if form.members.field.queryset.exists %}
+      <div id="members-field">
+        <span class="block text-sm font-medium text-gray-700">{{ form.members.label }}</span>
+        <div class="mt-1 flex flex-wrap gap-2">
+          {% for box in form.members %}
+          {% with member=box.data.value.instance %}
+          <label class="inline-flex items-center gap-1.5 rounded-full border border-gray-300 px-3 py-1.5 text-sm text-gray-700 cursor-pointer has-[:checked]:border-transparent has-[:checked]:bg-gray-100">
+            {{ box.tag }}
+            <span class="inline-block h-3 w-3 rounded-full" style="background-color: {{ member.color }}"></span>
+            {% if member.emoji %}{{ member.emoji }} {% endif %}{{ member.name }}
+          </label>
+          {% endwith %}
+          {% endfor %}
+        </div>
+        <p class="mt-1 text-xs text-gray-500">Leave blank for the whole family.</p>
+        {% if form.members.errors %}<p class="mt-1 text-xs text-red-600">{{ form.members.errors.0 }}</p>{% endif %}
+      </div>
+      {% endif %}
+
       <!-- All-day toggle -->
       <div class="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
         {{ form.all_day }}

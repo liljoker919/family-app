@@ -713,3 +713,145 @@ class WeeklyDigestEventsTestCase(_RecurringBase):
         self.assertIn("Coming up this week:", body)
         self.assertGreaterEqual(body.count("Family dinner"), 6)
         self.assertIn("6:00 PM", body)
+
+
+class MemberColorsTestCase(_RecurringBase):
+    """#427 — events carry their members, are colored by member, and the
+    calendar page renders a filter chip per member."""
+
+    def setUp(self):
+        super().setUp()
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        self.parent = FamilyMember.objects.get(account=self.account, user=self.user)
+        self.kid = FamilyMember.objects.create(account=self.account, name="Maya", is_kid=True, color="#EC4899")
+        self.window = (_ny(2026, 12, 1), _ny(2026, 12, 16))
+
+    def _manual(self):
+        return [e for e in collect_events(self.account, *self.window) if e["extendedProps"]["type"] == "manual"]
+
+    def test_single_member_event_takes_their_color(self):
+        event = self.make(recurrence="", recurrence_weekdays=[])
+        event.members.set([self.kid])
+        (payload,) = self._manual()
+        self.assertEqual(payload["color"], "#EC4899")
+        self.assertEqual(payload["extendedProps"]["memberIds"], [self.kid.pk])
+        self.assertEqual(payload["extendedProps"]["memberNames"], ["Maya"])
+
+    def test_shared_event_is_neutral_with_every_members_color(self):
+        from .members import SHARED_COLOR  # noqa: PLC0415
+
+        event = self.make(recurrence="", recurrence_weekdays=[])
+        event.members.set([self.parent, self.kid])
+        (payload,) = self._manual()
+        self.assertEqual(payload["color"], SHARED_COLOR)
+        self.assertCountEqual(payload["extendedProps"]["memberColors"], [self.parent.color, "#EC4899"])
+
+    def test_family_wide_event_keeps_default_color(self):
+        self.make(recurrence="", recurrence_weekdays=[])
+        (payload,) = self._manual()
+        self.assertEqual(payload["color"], "#3B82F6")
+        self.assertEqual(payload["extendedProps"]["memberIds"], [])
+
+    def test_repeating_event_occurrences_all_carry_members(self):
+        event = self.make()
+        event.members.set([self.kid])
+        payloads = self._manual()
+        self.assertEqual(len(payloads), 5)
+        self.assertTrue(all(p["extendedProps"]["memberIds"] == [self.kid.pk] for p in payloads))
+
+    def test_task_colored_by_assignee(self):
+        from tasks.models import FamilyTask  # noqa: PLC0415
+
+        FamilyTask.objects.create(account=self.account, title="Feed fish", due_date=_date(2026, 12, 3), assigned_member=self.kid)
+        (task,) = [e for e in collect_events(self.account, *self.window) if e["extendedProps"]["type"] == "task"]
+        self.assertEqual(task["color"], "#EC4899")
+        self.assertEqual(task["extendedProps"]["memberIds"], [self.kid.pk])
+
+    def test_school_items_keep_course_color_but_filter_by_student(self):
+        from school.models import Assignment, Course, Student  # noqa: PLC0415
+
+        student = Student.objects.create(account=self.account, name="Leo")
+        course = Course.objects.create(account=self.account, student=student, name="Math", color="#8B5CF6")
+        Assignment.objects.create(account=self.account, course=course, student=student, title="Ch 4", due_date=_date(2026, 12, 3))
+        (item,) = [e for e in collect_events(self.account, *self.window) if e["extendedProps"]["type"] == "assignment"]
+        self.assertEqual(item["color"], "#8B5CF6")
+        self.assertEqual(item["extendedProps"]["memberIds"], [student.member.pk])
+
+    @patch("calendar_events.views.requests.get", return_value=_mock_response())
+    def test_feed_mapped_to_member_takes_their_color(self, _get):
+        ExternalCalendarFeed.objects.create(account=self.account, provider="google", ical_url=_GOOGLE_URL, member=self.kid)
+        (feed_event,) = [e for e in collect_events(self.account, None, None) if e["extendedProps"]["type"] == "google"]
+        self.assertEqual(feed_event["color"], "#EC4899")
+        self.assertEqual(feed_event["extendedProps"]["memberIds"], [self.kid.pk])
+
+    @patch("calendar_events.views.requests.get", return_value=_mock_response())
+    def test_unmapped_feed_keeps_provider_color(self, _get):
+        ExternalCalendarFeed.objects.create(account=self.account, provider="google", ical_url=_GOOGLE_URL)
+        (feed_event,) = [e for e in collect_events(self.account, None, None) if e["extendedProps"]["type"] == "google"]
+        self.assertEqual(feed_event["extendedProps"]["memberIds"], [])
+        self.assertNotEqual(feed_event["color"], "#EC4899")
+
+    def test_create_event_with_members(self):
+        response = self.client.post("/calendar/event/add/", {
+            "title": "Dentist", "start": "2026-12-03T10:00", "end": "2026-12-03T11:00",
+            "timezone": "America/New_York", "recurrence": "", "ends": "never", "members": [self.kid.pk],
+        })
+        self.assertRedirects(response, "/calendar/", fetch_redirect_response=False)
+        self.assertEqual(list(CalendarEvent.objects.get(title="Dentist").members.all()), [self.kid])
+
+    def test_event_form_offers_only_this_familys_members(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        other_user = User.objects.create_user(username="mc_other", password="x")
+        other = FamilyAccount.objects.create(name="O", slug="mc-other", owner=other_user, tier=FamilyAccount.TIER_FAMILY)
+        stranger = FamilyMember.objects.create(account=other, name="Stranger")
+        response = self.client.post("/calendar/event/add/", {
+            "title": "Sneaky", "start": "2026-12-03T10:00", "timezone": "America/New_York",
+            "recurrence": "", "ends": "never", "members": [stranger.pk],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("members", response.context["form"].errors)
+        self.assertFalse(CalendarEvent.objects.filter(title="Sneaky").exists())
+
+    def test_edit_one_occurrence_keeps_series_members_unless_changed(self):
+        event = self.make()
+        event.members.set([self.kid])
+        base = {
+            "title": "Soccer", "start": "2026-12-08T17:00", "end": "2026-12-08T18:00",
+            "timezone": "America/New_York", "recurrence": "weekly", "recurrence_interval": "1",
+            "recurrence_weekdays": ["tue", "thu"], "ends": "never", "scope": "one",
+        }
+        self.client.post(f"/calendar/event/{event.pk}/edit/?occurrence=2026-12-08", {**base, "members": [self.parent.pk]})
+        override = CalendarEvent.objects.get(series=event)
+        self.assertEqual(list(override.members.all()), [self.parent])
+        self.assertEqual(list(event.members.all()), [self.kid])
+
+    def test_edit_all_and_following_apply_members(self):
+        event = self.make()
+        base = {
+            "title": "Soccer", "start": "2026-12-08T17:00", "end": "2026-12-08T18:00",
+            "timezone": "America/New_York", "recurrence": "weekly", "recurrence_interval": "1",
+            "recurrence_weekdays": ["tue", "thu"], "ends": "never",
+        }
+        self.client.post(f"/calendar/event/{event.pk}/edit/?occurrence=2026-12-08", {**base, "scope": "following", "members": [self.kid.pk]})
+        new_series = CalendarEvent.objects.exclude(pk=event.pk).get(recurrence="weekly")
+        self.assertEqual(list(new_series.members.all()), [self.kid])
+        self.assertEqual(list(event.members.all()), [])
+        self.client.post(f"/calendar/event/{event.pk}/edit/?occurrence=2026-12-01",
+                         {**base, "start": "2026-12-01T17:00", "end": "2026-12-01T18:00", "scope": "all", "members": [self.parent.pk]})
+        self.assertEqual(list(event.members.all()), [self.parent])
+
+    def test_calendar_page_renders_member_chips(self):
+        response = self.client.get("/calendar/")
+        self.assertContains(response, f'data-member-filter="{self.kid.pk}"')
+        self.assertContains(response, f'data-member-filter="{self.parent.pk}"')
+        self.assertContains(response, 'data-member-filter="everyone"')
+        self.assertContains(response, f"famly.calendar.hiddenMembers.{self.user.pk}.{self.account.pk}")
+
+    def test_feed_can_be_added_for_a_member(self):
+        response = self.client.post("/calendar/settings/add/", {"provider": "google", "ical_url": _GOOGLE_URL, "member": self.kid.pk})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(ExternalCalendarFeed.objects.get(account=self.account).member, self.kid)
+        page = self.client.get("/calendar/settings/")
+        self.assertContains(page, "Maya")

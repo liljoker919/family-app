@@ -324,6 +324,40 @@ def test_calendar_add_event_appears_on_calendar_delete(live_server, make_authent
     expect(page.locator(".fc-event-title", has_text=title)).not_to_be_visible()
 
 
+def test_calendar_member_filter_chip_hides_and_remembers(live_server, make_authenticated_page):
+    """#427 — an event for one member hides when their chip is toggled off,
+    stays hidden after a reload, and returns when toggled back on."""
+    from core.models import FamilyMember  # noqa: PLC0415
+
+    page, _user, account = make_authenticated_page(tier="family")
+    kid = FamilyMember.objects.create(account=account, name="Maya", is_kid=True)
+    today = datetime.date.today()
+
+    page.goto(f"{live_server.url}/calendar/event/add/")
+    page.fill("#id_title", "Maya piano lesson")
+    page.fill("#id_start", f"{today.isoformat()}T16:00")
+    page.fill("#id_end", f"{today.isoformat()}T17:00")
+    page.locator("#members-field label", has_text="Maya").locator("input").check()
+    _submit(page)
+    page.wait_for_url(f"{live_server.url}/calendar/")
+
+    event = page.locator(".fc-event-title", has_text="Maya piano lesson")
+    chip = page.locator(f'[data-member-filter="{kid.pk}"]')
+    expect(event).to_be_visible()
+
+    chip.click()
+    expect(chip).to_have_attribute("aria-pressed", "false")
+    expect(event).not_to_be_visible()
+
+    page.reload()
+    expect(page.locator(f'[data-member-filter="{kid.pk}"]')).to_have_attribute("aria-pressed", "false")
+    expect(page.locator(".fc-daygrid-day").first).to_be_visible()
+    expect(event).not_to_be_visible()
+
+    page.locator(f'[data-member-filter="{kid.pk}"]').click()
+    expect(event).to_be_visible()
+
+
 def test_calendar_repeating_event_delete_one_then_all(live_server, make_authenticated_page):
     """#424 — a daily series shows one entry per day; deleting "This event"
     from one occurrence removes only that day, "All events" removes the rest."""
