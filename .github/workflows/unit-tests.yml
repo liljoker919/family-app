@@ -39,3 +39,74 @@ jobs:
           else
             echo "❌ Some unit tests failed. See the job log for details." >> $GITHUB_STEP_SUMMARY
           fi
+
+  postgres-migrations:
+    # #454 — unit tests run on SQLite, so this is the only place migrations
+    # run against PostgreSQL (what production uses) before a deploy. Also
+    # checks the deploy's lock handling: a migration blocked by another
+    # session's lock must fail within lock_timeout, not hang.
+    name: Migrations on PostgreSQL
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: family_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DJANGO_SETTINGS_MODULE: family_project.settings.ci_postgres
+      PGPASSWORD: postgres
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Apply all migrations
+        run: PGOPTIONS="-c lock_timeout=15s" python manage.py migrate --noinput
+
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Blocked migration fails fast and lock_report names the blocker
+        run: |
+          # Another session holds a lock on school_student for 60s, the way an
+          # app connection left "idle in transaction" would.
+          psql -h 127.0.0.1 -U postgres -d family_app -c \
+            "BEGIN; LOCK TABLE school_student IN ACCESS SHARE MODE; SELECT pg_sleep(60); COMMIT;" &
+          sleep 3
+
+          python manage.py lock_report | tee lock_report.txt
+          grep -q "school_student" lock_report.txt
+
+          # Rolling back school.0007 needs an exclusive lock on that table.
+          start=$(date +%s)
+          if PGOPTIONS="-c lock_timeout=5s" timeout 45 python manage.py migrate school 0006 --noinput; then
+            echo "::error::migrate succeeded despite the held lock"
+            exit 1
+          fi
+          elapsed=$(( $(date +%s) - start ))
+          echo "migrate failed after ${elapsed}s, as expected"
+          if [ "$elapsed" -ge 40 ]; then
+            echo "::error::migrate hung instead of hitting lock_timeout"
+            exit 1
+          fi

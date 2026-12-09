@@ -2606,3 +2606,17 @@ class FaviconRedirectTestCase(TestCase):
         response = self.client.get("/favicon.ico")
         self.assertEqual(response.status_code, 301)
         self.assertTrue(response["Location"].endswith("img/favicon.png"))
+
+
+class LockReportCommandTestCase(TestCase):
+    """#454 — the deploy calls this after a failed migrate attempt; it must
+    never crash the deploy script, including on non-Postgres databases."""
+
+    def test_reports_unsupported_on_sqlite(self):
+        import io  # noqa: PLC0415
+
+        from django.core.management import call_command  # noqa: PLC0415
+
+        out = io.StringIO()
+        call_command("lock_report", stdout=out)
+        self.assertIn("only supported on PostgreSQL", out.getvalue())
