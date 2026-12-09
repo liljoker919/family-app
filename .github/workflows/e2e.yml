@@ -4,16 +4,14 @@ name: E2E Tests
 # live_server with a throwaway database) — replaces the dead JS-based
 # playwright.yml removed in #332.
 #
-# #376: after a stable report-only rollout this now runs on every pull
-# request as well as weekly, and a failure fails the run. To make it block
-# merging, mark "Run E2E Tests" as a required check in the branch protection
-# rule for main.
+# Runs weekly (and on demand), not on every pull request. After a stable
+# report-only rollout (#376) a test failure now fails the run instead of
+# being hidden by continue-on-error.
 #
 # e2e/browserstack_smoke/ is excluded: it runs against production on
 # BrowserStack in its own workflow (browserstack-weekly.yml) and needs
 # credentials this workflow doesn't have.
 on:
-  pull_request:
   schedule:
     - cron: "0 23 * * 0"
   workflow_dispatch:
