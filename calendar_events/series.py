@@ -26,6 +26,15 @@ def _end_series_before(series, occurrence_date):
     series.excluded_dates = [d for d in series.excluded_dates if d < cutoff]
 
 
+def _copy_members(event, cleaned, source=None):
+    """#427 — members come from the form when it posted them, else are
+    carried over from `source` (the series being split)."""
+    if "members" in cleaned:
+        event.members.set(cleaned["members"])
+    elif source is not None:
+        event.members.set(source.members.all())
+
+
 def is_first_occurrence(series, occurrence_date):
     return count_before(series, occurrence_date) == 0
 
@@ -43,6 +52,7 @@ def edit_one(series, occurrence_date, cleaned):
         **{f: cleaned[f] for f in _DETAIL_FIELDS},
     )
     override.save()
+    _copy_members(override, cleaned, source=series)
     if occurrence_date.isoformat() not in series.excluded_dates:
         series.excluded_dates = [*series.excluded_dates, occurrence_date.isoformat()]
         series.save(update_fields=["excluded_dates"])
@@ -73,6 +83,7 @@ def edit_following(series, occurrence_date, cleaned):
         recurrence_count=count,
     )
     new_series.save()
+    _copy_members(new_series, cleaned, source=series)
 
     _end_series_before(series, occurrence_date)
     series.save()
@@ -107,6 +118,7 @@ def edit_all(series, occurrence_date, occurrence_start, cleaned):
     if not series.recurrence:
         series.excluded_dates = []
     series.save()
+    _copy_members(series, cleaned)
     return series
 
 

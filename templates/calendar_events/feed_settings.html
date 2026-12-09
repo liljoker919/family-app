@@ -44,12 +44,20 @@
       </div>
     </details>
 
-    <form method="post" action="{% url 'calendar_events:feed_create' %}" class="flex gap-3">
+    <form method="post" action="{% url 'calendar_events:feed_create' %}" class="flex flex-wrap gap-3">
       {% csrf_token %}
       <select name="provider" class="rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta">
         {% for value, label in form.fields.provider.choices %}{% if value %}
         <option value="{{ value }}">{{ label }}</option>{% endif %}{% endfor %}
       </select>
+      {% if form.fields.member.queryset.exists %}
+      <select name="member" aria-label="Whose calendar"
+              class="rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta">
+        <option value="">Whole family</option>
+        {% for member in form.fields.member.queryset %}
+        <option value="{{ member.pk }}">{{ member.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
       <input type="text" inputmode="url" name="ical_url" placeholder="https://… or webcal://…" required
              class="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta">
       <button type="submit"
@@ -67,6 +75,12 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <p class="text-sm font-medium text-gray-900">{{ feed.get_provider_display }}</p>
+            {% if feed.member %}
+            <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+              <span class="inline-block h-2 w-2 rounded-full" style="background-color: {{ feed.member.color }}"></span>
+              {{ feed.member.name }}
+            </span>
+            {% endif %}
             {% if feed.last_error %}
             <span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700"
                   title="{{ feed.last_error }}">

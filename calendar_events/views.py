@@ -17,6 +17,7 @@ from core.mixins import AccountScopedMixin, AccountStampMixin, SubscriptionRequi
 
 from .forms import CalendarEventForm, ExternalCalendarFeedForm
 from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host
+from .members import apply_members
 from . import series as series_ops
 from .recurrence import describe, get_zone, occurrence_on, occurrences, to_wall, weekday_dates
 
@@ -111,6 +112,13 @@ def _fetch_ical_events(ical_url, provider, start_dt, end_dt):
 class CalendarView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
     template_name = "calendar_events/calendar.html"
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        context["members"] = FamilyMember.objects.filter(account=self.request.account)
+        return context
+
 
 def iter_manual_events(account, start_dt, end_dt):
     """Manual events in the window as (event, occurrence_date, start, end).
@@ -119,7 +127,7 @@ def iter_manual_events(account, start_dt, end_dt):
     one row per occurrence, expanded in the event's own timezone; with no
     bounded window there is nothing to enumerate, so a series then yields
     only its first occurrence."""
-    base = CalendarEvent.objects.filter(account=account, event_type="manual")
+    base = CalendarEvent.objects.filter(account=account, event_type="manual").prefetch_related("members")
 
     singles = base.filter(recurrence="")
     if start_dt:
@@ -165,6 +173,7 @@ def collect_events(account, start_dt, end_dt):
                 "pk": evt.pk,
             },
         }
+        apply_members(payload, evt.members.all())
         if occurrence_date:
             payload["extendedProps"]["occurrence"] = occurrence_date.isoformat()
             payload["extendedProps"]["repeats"] = describe(evt)
@@ -282,7 +291,7 @@ def collect_events(account, start_dt, end_dt):
             task_qs = task_qs.filter(due_date__lt=end_dt.date())
 
         for t in task_qs:
-            events.append({
+            events.append(apply_members({
                 "id": f"task-{t.pk}",
                 "title": f"📋 {t.title}",
                 "start": t.due_date.isoformat(),
@@ -295,7 +304,7 @@ def collect_events(account, start_dt, end_dt):
                     "priority": t.get_priority_display(),
                     "assignedTo": t.assignee_name or "Unassigned",
                 },
-            })
+            }, [t.assigned_member]))
     except Exception:
         logger.exception("Family tasks calendar fetch failed")
 
@@ -306,7 +315,7 @@ def collect_events(account, start_dt, end_dt):
         # Recurrence has to be expanded against a bounded window; skip
         # entirely if the caller didn't provide one (nothing to enumerate).
         if start_dt and end_dt:
-            courses = Course.objects.filter(account=account).exclude(meeting_days=[]).select_related("student")
+            courses = Course.objects.filter(account=account).exclude(meeting_days=[]).select_related("student__member")
             for course in courses:
                 for current in weekday_dates(course.meeting_days, start_dt.date(), end_dt.date()):
                     payload = {
@@ -320,6 +329,9 @@ def collect_events(account, start_dt, end_dt):
                             "room": course.room,
                         },
                     }
+                    # School items keep their course color; the member only
+                    # drives the filter chips.
+                    apply_members(payload, [course.student.member], recolor=False)
                     if course.start_time:
                         payload["start"] = datetime.combine(current, course.start_time).isoformat()
                         payload["end"] = datetime.combine(current, course.end_time or course.start_time).isoformat()
@@ -337,14 +349,14 @@ def collect_events(account, start_dt, end_dt):
 
         from school.models import Assignment  # noqa: PLC0415
 
-        assignment_qs = Assignment.objects.filter(account=account).exclude(status="done").select_related("course")
+        assignment_qs = Assignment.objects.filter(account=account).exclude(status="done").select_related("course", "student__member")
         if start_dt:
             assignment_qs = assignment_qs.filter(due_date__gte=start_dt.date())
         if end_dt:
             assignment_qs = assignment_qs.filter(due_date__lt=end_dt.date())
 
         for assignment in assignment_qs:
-            events.append({
+            events.append(apply_members({
                 "id": f"assignment-{assignment.pk}",
                 "title": f"🎓 {assignment.title}",
                 "start": assignment.due_date.isoformat(),
@@ -358,14 +370,17 @@ def collect_events(account, start_dt, end_dt):
                     "assignmentType": assignment.get_type_display(),
                     "status": assignment.get_status_display(),
                 },
-            })
+            }, [assignment.student.member], recolor=False))
     except Exception:
         logger.exception("Assignment calendar fetch failed")
 
     # ── External calendar feeds (Google/Outlook iCal, live proxy) ───────────
-    for feed in ExternalCalendarFeed.objects.filter(account=account):
+    for feed in ExternalCalendarFeed.objects.filter(account=account).select_related("member"):
         try:
-            events.extend(_fetch_ical_events(feed.ical_url, feed.provider, start_dt, end_dt))
+            events.extend(
+                apply_members(payload, [feed.member])
+                for payload in _fetch_ical_events(feed.ical_url, feed.provider, start_dt, end_dt)
+            )
         except Exception as exc:
             # #341 — surfaced on /calendar/settings/, not just Sentry.
             logger.exception("External calendar fetch failed for feed %s", feed.pk)
@@ -407,6 +422,11 @@ class EventCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountStam
     template_name = "calendar_events/event_form.html"
     success_url = reverse_lazy("calendar_events:calendar")
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["account"] = self.request.account
+        return kwargs
+
     def get_initial(self):
         initial = super().get_initial()
         date_str = self.request.GET.get("date", "")
@@ -445,6 +465,7 @@ class EventUpdateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountScop
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["occurrence"] = self.occurrence
+        kwargs["account"] = self.request.account
         return kwargs
 
     def get_context_data(self, **kwargs):
@@ -511,7 +532,8 @@ class FeedSettingsView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateVi
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["feeds"] = ExternalCalendarFeed.objects.filter(account=self.request.account)
-        context["form"] = ExternalCalendarFeedForm()
+        context["feeds"] = context["feeds"].select_related("member")
+        context["form"] = ExternalCalendarFeedForm(account=self.request.account)
         return context
 
 
@@ -522,6 +544,11 @@ class FeedCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountStamp
     form_class = ExternalCalendarFeedForm
     http_method_names = ["post"]
     success_url = reverse_lazy("calendar_events:feed_settings")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["account"] = self.request.account
+        return kwargs
 
     def form_invalid(self, form):
         # Simple redirect-with-error rather than a second template — the

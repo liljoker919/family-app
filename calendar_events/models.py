@@ -74,6 +74,15 @@ class ExternalCalendarFeed(models.Model):
     # them instead of just Sentry.
     last_checked_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=500, blank=True, default="")
+    # #427 — whose calendar this is, so its events take that person's color
+    # and follow their filter chip. Blank = the whole family's.
+    member = models.ForeignKey(
+        "core.FamilyMember",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="calendar_feeds",
+    )
 
     def __str__(self):
         return f"{self.get_provider_display()} feed for {self.account}"
@@ -97,6 +106,9 @@ class CalendarEvent(models.Model):
     end = models.DateTimeField(null=True, blank=True)
     all_day = models.BooleanField(default=False)
     timezone = models.CharField(max_length=50, default="America/New_York")
+    # #427 — who it's for; drives the event's color and the member filter
+    # chips. Empty = everyone.
+    members = models.ManyToManyField("core.FamilyMember", blank=True, related_name="calendar_events")
     # Infrastructure fields for linking to source records without duplicating data
     source_type = models.CharField(max_length=50, blank=True)
     source_id = models.PositiveIntegerField(null=True, blank=True)
