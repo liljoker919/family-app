@@ -26,6 +26,9 @@ END:VCALENDAR
 
 _GOOGLE_URL = "https://calendar.google.com/calendar/ical/abc123/basic.ics"
 _OUTLOOK_URL = "https://outlook.live.com/owa/calendar/abc123/calendar.ics"
+_ICLOUD_WEBCAL = "webcal://p42-caldav.icloud.com/published/2/MTIzNDU2Nzg5MDEyMzQ1Ng"
+_ICLOUD_URL = "https://p42-caldav.icloud.com/published/2/MTIzNDU2Nzg5MDEyMzQ1Ng"
+_YAHOO_URL = "https://calendar.yahoo.com/someone/0123456789abcdef/ycal.ics?id=1234"
 
 
 def _mock_response(url=_GOOGLE_URL):
@@ -45,6 +48,21 @@ class IsAllowedIcalHostTestCase(TestCase):
         self.assertTrue(is_allowed_ical_host(_GOOGLE_URL))
         self.assertTrue(is_allowed_ical_host(_OUTLOOK_URL))
         self.assertTrue(is_allowed_ical_host("https://outlook.office365.com/owa/calendar/x/calendar.ics"))
+
+    def test_accepts_icloud_partition_hosts_and_yahoo(self):
+        """#440"""
+        self.assertTrue(is_allowed_ical_host(_ICLOUD_URL))
+        self.assertTrue(is_allowed_ical_host("https://p01-caldav.icloud.com/published/2/x"))
+        self.assertTrue(is_allowed_ical_host("https://p180-caldav.icloud.com/published/2/x"))
+        self.assertTrue(is_allowed_ical_host(_YAHOO_URL))
+
+    def test_rejects_icloud_lookalikes(self):
+        """#440 — only the numbered pNN-caldav partition hosts, matched in full."""
+        self.assertFalse(is_allowed_ical_host("https://p42-caldav.icloud.com.evil.example/x"))
+        self.assertFalse(is_allowed_ical_host("https://evil-p42-caldav.icloud.com/x"))
+        self.assertFalse(is_allowed_ical_host("https://www.icloud.com/calendar/x"))
+        self.assertFalse(is_allowed_ical_host("https://p1234-caldav.icloud.com/x"))
+        self.assertFalse(is_allowed_ical_host(_ICLOUD_WEBCAL))  # must be normalized first
 
     def test_rejects_non_provider_host(self):
         self.assertFalse(is_allowed_ical_host("https://example.com/feed.ics"))
@@ -99,6 +117,24 @@ class FetchIcalEventsTestCase(TestCase):
         events = _fetch_ical_events(_GOOGLE_URL, "google", None, None)
         mock_get.assert_called_once()
         self.assertEqual(events, [])
+
+
+class FetchIcloudFeedTestCase(TestCase):
+    """#440 — an iCloud feed parses like any other and gets its own type/color."""
+
+    @patch("calendar_events.views.requests.get")
+    def test_icloud_events_parse(self, mock_get):
+        mock_get.return_value = _mock_response(url=_ICLOUD_URL)
+        events = _fetch_ical_events(_ICLOUD_URL, "icloud", None, None)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["extendedProps"]["type"], "icloud")
+        self.assertEqual(events[0]["color"], "#0EA5E9")
+        self.assertTrue(events[0]["id"].startswith("icloud-"))
+
+    @patch("calendar_events.views.requests.get")
+    def test_icloud_redirect_to_another_partition_is_allowed(self, mock_get):
+        mock_get.return_value = _mock_response(url="https://p07-caldav.icloud.com/published/2/x")
+        self.assertEqual(len(_fetch_ical_events(_ICLOUD_URL, "icloud", None, None)), 1)
 
 
 class CollectEventsExternalFeedTestCase(TestCase):
@@ -211,6 +247,31 @@ class FeedSettingsViewTestCase(TestCase):
         feed = ExternalCalendarFeed.objects.get(ical_url=_OUTLOOK_URL)
         self.assertEqual(feed.account, self.account)
         self.assertEqual(feed.provider, "outlook")
+
+    def test_post_icloud_webcal_link_is_saved_as_https(self):
+        """#440 — iCloud shares webcal:// links; they're stored (and fetched) as https://."""
+        response = self.client.post("/calendar/settings/add/", {"provider": "icloud", "ical_url": f"  {_ICLOUD_WEBCAL}  "})
+        self.assertRedirects(response, "/calendar/settings/")
+        feed = ExternalCalendarFeed.objects.get(account=self.account)
+        self.assertEqual((feed.provider, feed.ical_url), ("icloud", _ICLOUD_URL))
+
+    def test_post_yahoo_link(self):
+        self.client.post("/calendar/settings/add/", {"provider": "yahoo", "ical_url": _YAHOO_URL})
+        self.assertTrue(ExternalCalendarFeed.objects.filter(provider="yahoo", ical_url=_YAHOO_URL).exists())
+
+    def test_post_webcal_to_disallowed_host_is_rejected(self):
+        self.client.post("/calendar/settings/add/", {"provider": "icloud", "ical_url": "webcal://example.com/feed.ics"})
+        self.assertFalse(ExternalCalendarFeed.objects.exists())
+
+    def test_post_garbage_shows_friendly_error(self):
+        response = self.client.post("/calendar/settings/add/", {"provider": "icloud", "ical_url": "not a link"}, follow=True)
+        self.assertContains(response, "doesn&#x27;t look like a calendar link")
+        self.assertFalse(ExternalCalendarFeed.objects.exists())
+
+    def test_settings_page_lists_all_providers(self):
+        response = self.client.get("/calendar/settings/")
+        for label in ("Google Calendar", "Outlook", "iCloud (Apple Calendar)", "Yahoo Calendar"):
+            self.assertContains(response, label)
 
     def test_post_disallowed_host_does_not_create_feed(self):
         response = self.client.post(

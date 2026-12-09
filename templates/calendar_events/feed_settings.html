@@ -9,8 +9,8 @@
   <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
     <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-2">Add a Feed</h2>
     <p class="text-sm text-gray-500 mb-4">
-      Paste your calendar's "secret address in iCal format" from Google Calendar or Outlook's
-      calendar settings — no sign-in required, and only you can see it.
+      Paste a calendar's shareable iCal link from Google Calendar, Outlook, iCloud or Yahoo.
+      No sign-in required. Events show here read-only.
     </p>
 
     <details class="mb-4 rounded-lg border border-gray-100 bg-gray-50 text-sm text-gray-600">
@@ -27,16 +27,30 @@
             <strong>Shared calendars</strong> → under "Publish a calendar," pick your calendar,
             set permissions, then <strong>Publish</strong> → copy the <strong>ICS link</strong>.</p>
         </div>
+        <div>
+          <p class="font-medium text-gray-700">iCloud (Apple Calendar)</p>
+          <p>On iPhone: Calendar app → <strong>Calendars</strong> → tap ⓘ next to the calendar →
+            turn on <strong>Public Calendar</strong> → <strong>Share Link</strong> → copy.
+            On a Mac: Calendar app → right-click the calendar → <strong>Share Calendar</strong> →
+            check <strong>Public Calendar</strong> → copy the link. A <code>webcal://</code> link is fine.</p>
+          <p class="mt-1 text-xs text-gray-500">Anyone with a public calendar link can view that calendar,
+            so only share calendars you're comfortable with.</p>
+        </div>
+        <div>
+          <p class="font-medium text-gray-700">Yahoo Calendar</p>
+          <p>Open Yahoo Calendar → hover over the calendar → click the arrow → <strong>Share</strong> →
+            under "Links to import into other calendar apps," copy the <strong>ICS</strong> link.</p>
+        </div>
       </div>
     </details>
 
     <form method="post" action="{% url 'calendar_events:feed_create' %}" class="flex gap-3">
       {% csrf_token %}
       <select name="provider" class="rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta">
-        <option value="google">Google Calendar</option>
-        <option value="outlook">Outlook</option>
+        {% for value, label in form.fields.provider.choices %}{% if value %}
+        <option value="{{ value }}">{{ label }}</option>{% endif %}{% endfor %}
       </select>
-      <input type="url" name="ical_url" placeholder="https://calendar.google.com/calendar/ical/..." required
+      <input type="text" inputmode="url" name="ical_url" placeholder="https://… or webcal://…" required
              class="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-sm shadow-sm focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta">
       <button type="submit"
               class="rounded-lg bg-brand-terracotta px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-terracotta-hover shrink-0">

@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 _PROVIDER_COLORS = {
     ExternalCalendarFeed.PROVIDER_GOOGLE: "#10B981",
     ExternalCalendarFeed.PROVIDER_OUTLOOK: "#8B5CF6",
+    ExternalCalendarFeed.PROVIDER_ICLOUD: "#0EA5E9",
+    ExternalCalendarFeed.PROVIDER_YAHOO: "#7C3AED",
 }
 
 
@@ -32,8 +34,8 @@ _PROVIDER_COLORS = {
 
 def _fetch_ical_events(ical_url, provider, start_dt, end_dt):
     """Fetch and parse a single account's iCal feed URL (#338) — same
-    mechanism for Google and Outlook, since both expose a "secret address in
-    iCal format" per calendar with no OAuth required."""
+    mechanism for every provider (Google, Outlook, iCloud, Yahoo), since
+    each exposes a plain iCal/ICS link per calendar with no OAuth required."""
     from icalendar import Calendar as ICalendar
 
     # Defense-in-depth: ExternalCalendarFeedForm already rejects non-provider

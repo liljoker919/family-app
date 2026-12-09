@@ -2,9 +2,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.utils import timezone
 
-from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host
+from .models import CalendarEvent, ExternalCalendarFeed, is_allowed_ical_host, normalize_ical_url
 from .recurrence import WEEKDAY_CODES, get_zone, to_wall
 
 _INPUT = (
@@ -181,12 +182,15 @@ class CalendarEventForm(forms.ModelForm):
 
 
 class ExternalCalendarFeedForm(forms.ModelForm):
+    # A plain CharField, not the model's URLField: that would reject an
+    # iCloud webcal:// link before clean_ical_url could convert it (#440).
+    ical_url = forms.CharField(max_length=500)
+
     class Meta:
         model = ExternalCalendarFeed
         fields = ["provider", "ical_url"]
         widgets = {
             "provider": forms.Select(attrs={"class": _INPUT}),
-            "ical_url": forms.URLInput(attrs={"class": _INPUT, "placeholder": "https://calendar.google.com/calendar/ical/..."}),
         }
 
     def clean_ical_url(self):
@@ -194,10 +198,14 @@ class ExternalCalendarFeedForm(forms.ModelForm):
         # actual calendar providers this feature supports rather than
         # accepting any URL (SSRF shape otherwise: a feed URL could point at
         # an internal service or cloud metadata endpoint).
-        url = self.cleaned_data["ical_url"]
+        url = normalize_ical_url(self.cleaned_data["ical_url"])
+        try:
+            URLValidator(schemes=["https"])(url)
+        except ValidationError:
+            raise ValidationError("That doesn't look like a calendar link. Copy the full link from your calendar's settings.")
         if not is_allowed_ical_host(url):
             raise ValidationError(
-                "That doesn't look like a Google Calendar or Outlook calendar link. "
-                "Use the 'secret address in iCal format' from your calendar's own settings."
+                "That doesn't look like a Google, Outlook, iCloud or Yahoo calendar link. "
+                "Use the shareable iCal/ICS link from your calendar's own settings."
             )
         return url
