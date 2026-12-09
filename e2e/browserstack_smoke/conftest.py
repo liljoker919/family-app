@@ -89,3 +89,66 @@ def bstack_page(playwright, request):
             pass  # noqa: S110 — best-effort status report; never fail the test over it
         context.close()
         browser.close()
+
+
+class PageHealth:
+    """Collects what went wrong on a page: uncaught JS errors, console
+    errors, and failed requests *with their URLs* — a console message like
+    "Failed to load resource: 404" alone doesn't say which resource."""
+
+    def __init__(self, page):
+        self.page_errors = []
+        self.console_errors = []
+        self.failed_requests = []
+        page.on("pageerror", lambda exc: self.page_errors.append(str(exc)))
+        page.on("console", self._on_console)
+        page.on("response", self._on_response)
+        page.on("requestfailed", lambda req: self.failed_requests.append(f"FAILED {req.url} ({req.failure})"))
+
+    def _on_console(self, msg):
+        # "Failed to load resource" duplicates a failed request already
+        # recorded (with its URL) by _on_response/requestfailed.
+        if msg.type == "error" and not msg.text.startswith("Failed to load resource"):
+            self.console_errors.append(msg.text)
+
+    def _on_response(self, response):
+        if response.status >= 400:
+            self.failed_requests.append(f"{response.status} {response.url}")
+
+    def reset(self):
+        self.page_errors.clear()
+        self.console_errors.clear()
+        self.failed_requests.clear()
+
+    def problems(self):
+        return (
+            [f"JS error: {e}" for e in self.page_errors]
+            + [f"console error: {e}" for e in self.console_errors]
+            + [f"request: {r}" for r in self.failed_requests]
+        )
+
+    def assert_clean(self, where):
+        problems = self.problems()
+        assert not problems, f"{where}: " + "; ".join(problems)
+
+
+def log_in(page):
+    page.goto("/accounts/login/")
+    page.fill("#id_username", E2E_TEST_USERNAME)
+    page.fill("#id_password", E2E_TEST_PASSWORD)
+    page.click("button[type=submit]")
+    page.wait_for_url("**/dashboard/")
+
+
+@pytest.fixture
+def health(bstack_page):
+    return PageHealth(bstack_page)
+
+
+@pytest.fixture
+def logged_in_page(bstack_page):
+    """A BrowserStack page logged in as the production test account."""
+    if not HAS_TEST_CREDS:
+        pytest.skip("E2E_TEST_USERNAME/E2E_TEST_PASSWORD not configured")
+    log_in(bstack_page)
+    return bstack_page

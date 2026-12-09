@@ -2599,3 +2599,10 @@ class FamilyMemberBackfillMigrationTestCase(TransactionTestCase):
         members = FamilyMember.objects.filter(account_id=account.id)
         self.assertEqual(members.count(), 3)
         self.assertEqual(len(set(members.values_list("color", flat=True))), 3)
+
+
+class FaviconRedirectTestCase(TestCase):
+    def test_favicon_ico_redirects_to_png(self):
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 301)
+        self.assertTrue(response["Location"].endswith("img/favicon.png"))
