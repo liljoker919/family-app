@@ -25,6 +25,7 @@ MODULE_PATHS = [
     "/shopping/",
     "/school/students/",
     "/profile/",
+    "/family/",
 ]
 
 
@@ -192,3 +193,35 @@ def test_event_form_repeat_controls_toggle(logged_in_page):
     expect(page.locator("#until-container")).to_be_hidden()
     page.check("input[name=ends][value=on]")
     expect(page.locator("#until-container")).to_be_visible()
+
+
+def test_family_member_color_picker(logged_in_page):
+    """#426 — the Family page's <input type=color>, which Safari renders
+    and fills differently from Chrome. Adds a member, then removes them."""
+    page = logged_in_page
+    name = _tag("member")
+
+    def row():
+        return page.locator("main li", has_text=name)
+
+    try:
+        page.goto("/family/add/")
+        page.fill("#id_name", name)
+        page.fill("#id_color", "#10b981")
+        page.check("#id_is_kid")
+        _submit(page)
+        page.wait_for_url("**/family/")
+        expect(row()).to_be_visible()
+        expect(row().get_by_text("Kid", exact=True)).to_be_visible()
+        swatch = row().locator("span[aria-hidden=true]")
+        expect(swatch).to_have_css("background-color", "rgb(16, 185, 129)")
+
+        row().get_by_role("link", name="Remove").click()
+        page.get_by_role("button", name="Remove").click()
+        page.wait_for_url("**/family/")
+        expect(row()).to_have_count(0)
+    finally:
+        page.goto("/family/")
+        if row().count():
+            row().get_by_role("link", name="Remove").click()
+            page.get_by_role("button", name="Remove").click()

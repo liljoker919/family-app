@@ -45,7 +45,7 @@ class StudentOwnScopedMixin:
     """#405 — stacked on top of AccountScopedMixin for the Assignment views a
     student-role user can actually reach (StudentAccessMiddleware already
     keeps them out of everything else): further restricts the queryset to
-    their own Student record, via request.user.student_profile, so a kid can
+    their own Student record (Student.for_user, via FamilyMember.user), so a kid can
     never see or touch a sibling's assignments. A no-op for owner/member
     roles — they keep seeing the whole family's data.
 
@@ -59,7 +59,9 @@ class StudentOwnScopedMixin:
         qs = super().get_queryset()
         if getattr(self.request, "membership_role", None) != "student":
             return qs
-        own_student = getattr(self.request.user, "student_profile", None)
+        from school.models import Student  # noqa: PLC0415 — school depends on core
+
+        own_student = Student.for_user(self.request.user, self.request.account)
         if own_student is None:
             return qs.none()
         return qs.filter(**{self.student_lookup: own_student})

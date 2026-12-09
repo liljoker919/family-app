@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Family — Hey Famly{% endblock %}
+{% block page_title %}Family{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'core:member_create' %}"
+   class="inline-flex items-center gap-2 rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-medium text-white hover:bg-brand-terracotta-hover transition-colors">
+  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+  </svg>
+  Add Family Member
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+  <p class="mb-6 text-sm text-gray-600">
+    Everyone in your household, with or without a login. Each person's color is used across the app.
+    To give an adult their own login, <a href="{% url 'core:invite_members' %}" class="font-medium text-blue-600 hover:underline">invite them</a>.
+  </p>
+
+  <ul class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+    {% for member in members %}
+    <li class="flex items-center gap-4 px-5 py-4">
+      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white"
+            style="background-color: {{ member.color }}" aria-hidden="true">
+        {% if member.emoji %}{{ member.emoji }}{% else %}{{ member.initial }}{% endif %}
+      </span>
+
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-semibold text-gray-900">{{ member.name }}</p>
+        <div class="mt-1 flex flex-wrap gap-1.5 text-xs">
+          {% if member.is_kid %}
+          <span class="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700">Kid</span>
+          {% endif %}
+          {% if member.user %}
+          <span class="rounded-full bg-green-50 px-2 py-0.5 font-medium text-green-700">Logs in as {{ member.user.username }}</span>
+          {% else %}
+          <span class="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600">No login</span>
+          {% endif %}
+          {% if member.student %}
+          <a href="{% url 'school:student_detail' member.student.pk %}"
+             class="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700 hover:bg-violet-100">School</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-1">
+        <form method="post" action="{% url 'core:member_move' member.pk 'up' %}">
+          {% csrf_token %}
+          <button type="submit" {% if forloop.first %}disabled{% endif %}
+                  class="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
+                  aria-label="Move {{ member.name }} up">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" /></svg>
+          </button>
+        </form>
+        <form method="post" action="{% url 'core:member_move' member.pk 'down' %}">
+          {% csrf_token %}
+          <button type="submit" {% if forloop.last %}disabled{% endif %}
+                  class="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
+                  aria-label="Move {{ member.name }} down">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+          </button>
+        </form>
+        <a href="{% url 'core:member_update' member.pk %}"
+           class="ml-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+          Edit
+        </a>
+        <a href="{% url 'core:member_delete' member.pk %}"
+           class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
+          Remove
+        </a>
+      </div>
+    </li>
+    {% empty %}
+    <li class="px-5 py-10 text-center text-sm text-gray-500">No family members yet.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

@@ -11,6 +11,16 @@ from .models import Assignment, Course, Student
 User = get_user_model()
 
 
+def _student_with_login(account, name, user):
+    """A Student whose kid FamilyMember is linked to `user` — what
+    GiveAccessView does, minus the form (#426: the login lives on
+    FamilyMember.user, not Student)."""
+    student = Student.objects.create(account=account, name=name)
+    student.member.user = user
+    student.member.save(update_fields=["user"])
+    return student
+
+
 class StudentUserLinkTestCase(TestCase):
     """#404 — the role/model prerequisite for kid login. Migration-only:
     linking a Student to a User and giving that User a student-role
@@ -28,8 +38,8 @@ class StudentUserLinkTestCase(TestCase):
 
     def test_student_can_be_linked_to_a_user(self):
         kid_user = User.objects.create_user(username="kid", password="pass12345")
-        student = Student.objects.create(account=self.account, name="Maya", user=kid_user)
-        self.assertEqual(kid_user.student_profile, student)
+        student = _student_with_login(self.account, "Maya", kid_user)
+        self.assertEqual(Student.for_user(kid_user, self.account), student)
 
     def test_student_user_is_optional(self):
         student = Student.objects.create(account=self.account, name="Maya")
@@ -43,7 +53,7 @@ class StudentUserLinkTestCase(TestCase):
         decision on top of a correctly-resolved account, not evidence the
         account failed to resolve; see StudentAccessControlTestCase.)"""
         kid_user = User.objects.create_user(username="kid2", password="pass12345")
-        Student.objects.create(account=self.account, name="Zoe", user=kid_user)
+        _student_with_login(self.account, "Zoe", kid_user)
         FamilyMembership.objects.create(account=self.account, user=kid_user, role="student")
         self.client.login(username="kid2", password="pass12345")
         response = self.client.get(reverse("school:my_agenda"))
@@ -53,7 +63,7 @@ class StudentUserLinkTestCase(TestCase):
         """Confirms SET_NULL — the mechanism #407's "Revoke access" relies on
         to remove a login without touching the Student record."""
         kid_user = User.objects.create_user(username="kid3", password="pass12345")
-        student = Student.objects.create(account=self.account, name="Ren", user=kid_user)
+        student = _student_with_login(self.account, "Ren", kid_user)
         kid_user.delete()
         student.refresh_from_db()
         self.assertIsNone(student.user)
@@ -160,7 +170,7 @@ class StudentAccessControlTestCase(TestCase):
         FamilyMembership.objects.create(account=self.account, user=self.parent, role="owner")
 
         self.kid_user = User.objects.create_user(username="kid405", password="pass12345")
-        self.student = Student.objects.create(account=self.account, name="Amir", user=self.kid_user)
+        self.student = _student_with_login(self.account, "Amir", self.kid_user)
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
         self.course = Course.objects.create(account=self.account, student=self.student, name="Algebra II")
         self.assignment = Assignment.objects.create(
@@ -261,7 +271,7 @@ class StudentNavTestCase(TestCase):
         )
         FamilyMembership.objects.create(account=self.account, user=self.parent, role="owner")
         self.kid_user = User.objects.create_user(username="kid406", password="pass12345")
-        Student.objects.create(account=self.account, name="Sam", user=self.kid_user)
+        _student_with_login(self.account, "Sam", self.kid_user)
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
 
     def test_student_sees_minimal_nav(self):
@@ -513,7 +523,7 @@ class MyAgendaViewTestCase(TestCase):
         FamilyMembership.objects.create(account=self.account, user=self.parent, role="owner")
 
         self.kid_user = User.objects.create_user(username="kid409", password="pass12345")
-        self.student = Student.objects.create(account=self.account, name="Priya", user=self.kid_user)
+        self.student = _student_with_login(self.account, "Priya", self.kid_user)
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
         self.course = Course.objects.create(account=self.account, student=self.student, name="Algebra II")
 
@@ -589,7 +599,7 @@ class AgendaChangeStatusTestCase(TestCase):
         FamilyMembership.objects.create(account=self.account, user=self.parent, role="owner")
 
         self.kid_user = User.objects.create_user(username="kid409b", password="pass12345")
-        self.student = Student.objects.create(account=self.account, name="Priya", user=self.kid_user)
+        self.student = _student_with_login(self.account, "Priya", self.kid_user)
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
         self.course = Course.objects.create(account=self.account, student=self.student, name="Algebra II")
         self.assignment = Assignment.objects.create(
@@ -714,7 +724,7 @@ class RevokeAccessViewTestCase(TestCase):
         )
         FamilyMembership.objects.create(account=self.account, user=self.parent, role="owner")
         self.kid_user = User.objects.create_user(username="kid407b", password="pass12345")
-        self.student = Student.objects.create(account=self.account, name="Maya", user=self.kid_user)
+        self.student = _student_with_login(self.account, "Maya", self.kid_user)
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
         self.course = Course.objects.create(account=self.account, student=self.student, name="Algebra II")
         self.assignment = Assignment.objects.create(
@@ -751,7 +761,7 @@ class RevokeAccessViewTestCase(TestCase):
             name="Other 407b", slug="other-407b", owner=other_owner, tier=FamilyAccount.TIER_FAMILY,
         )
         other_kid = User.objects.create_user(username="otherkid407b", password="pass12345")
-        other_student = Student.objects.create(account=other_account, name="Zoe", user=other_kid)
+        other_student = _student_with_login(other_account, "Zoe", other_kid)
         response = self.client.post(reverse("school:revoke_access", kwargs={"pk": other_student.pk}))
         self.assertEqual(response.status_code, 404)
         self.assertTrue(User.objects.filter(username="otherkid407b").exists())

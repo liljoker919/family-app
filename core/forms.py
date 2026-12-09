@@ -4,6 +4,8 @@ from django.contrib.auth.forms import PasswordChangeForm as DjangoPasswordChange
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
+from .models import FamilyMember
+
 User = get_user_model()
 
 _INPUT = (
@@ -139,3 +141,37 @@ class InvitedSignupForm(_UsernamePasswordMixin, forms.Form):
         label="Confirm password",
         widget=forms.PasswordInput(attrs={"class": _INPUT}),
     )
+
+
+_HEX_COLOR = r"^#[0-9A-Fa-f]{6}$"
+
+
+class FamilyMemberForm(forms.ModelForm):
+    """#426 — the Family page. `is_kid` is only editable for members with no
+    login and no School profile: an adult login is never a kid, and a
+    Student's member is always one (their login rules depend on it)."""
+
+    color = forms.RegexField(
+        regex=_HEX_COLOR,
+        error_messages={"invalid": "Pick a color."},
+        widget=forms.TextInput(attrs={"type": "color", "class": "mt-1 h-10 w-16 cursor-pointer rounded-lg border border-gray-300 bg-white p-1"}),
+    )
+
+    class Meta:
+        model = FamilyMember
+        fields = ["name", "emoji", "color", "is_kid"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": _INPUT, "placeholder": "e.g. Maya"}),
+            "emoji": forms.TextInput(attrs={"class": _INPUT, "placeholder": "Optional, e.g. 🦊", "maxlength": 8}),
+            "is_kid": forms.CheckboxInput(attrs={"class": "h-4 w-4 rounded border-gray-300 text-blue-600"}),
+        }
+        labels = {"is_kid": "This is a kid"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        member = self.instance
+        if member.pk and (member.user_id or hasattr(member, "student")):
+            self.fields["is_kid"].disabled = True
+            self.fields["is_kid"].help_text = (
+                "Set by their School profile." if hasattr(member, "student") else "Members with their own login are adults."
+            )

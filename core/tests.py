@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone as tz
 
 User = get_user_model()
@@ -2303,7 +2303,9 @@ class LoginRedirectTestCase(TestCase):
         FamilyMembership.objects.create(account=self.account, user=self.owner, role="owner")
 
         self.kid_user = User.objects.create_user(username="loginkid", password="pass12345")
-        Student.objects.create(account=self.account, name="Riley", user=self.kid_user)
+        student = Student.objects.create(account=self.account, name="Riley")
+        student.member.user = self.kid_user
+        student.member.save(update_fields=["user"])
         FamilyMembership.objects.create(account=self.account, user=self.kid_user, role="student")
 
     def test_student_redirects_to_agenda(self):
@@ -2323,6 +2325,280 @@ class LoginRedirectTestCase(TestCase):
             f"{_LOGIN_URL}?next=/calendar/", {"username": "loginkid", "password": "pass12345"},
         )
         self.assertRedirects(response, "/calendar/")
+
+
+# ── #426 FamilyMember ─────────────────────────────────────────────────────────
+
+
+class FamilyMemberModelTestCase(TestCase):
+    def setUp(self):
+        from core.models import FamilyAccount, FamilyMembership  # noqa: PLC0415
+
+        self.owner = User.objects.create_user(username="fm_owner", password="pass12345", first_name="Pat", last_name="Lee")
+        self.account = FamilyAccount.objects.create(name="FM", slug="fm-426", owner=self.owner)
+        FamilyMembership.objects.create(account=self.account, user=self.owner, role="owner")
+
+    def test_adult_login_gets_a_member(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        member = FamilyMember.objects.get(account=self.account, user=self.owner)
+        self.assertEqual(member.name, "Pat Lee")
+        self.assertFalse(member.is_kid)
+
+    def test_member_name_falls_back_to_username(self):
+        from core.models import FamilyMember, FamilyMembership  # noqa: PLC0415
+
+        other = User.objects.create_user(username="nameless", password="pass12345")
+        FamilyMembership.objects.create(account=self.account, user=other, role="member")
+        self.assertEqual(FamilyMember.objects.get(user=other).name, "nameless")
+
+    def test_student_role_login_does_not_create_an_adult_member(self):
+        from core.models import FamilyMember, FamilyMembership  # noqa: PLC0415
+
+        kid = User.objects.create_user(username="fm_kid", password="pass12345")
+        FamilyMembership.objects.create(account=self.account, user=kid, role="student")
+        self.assertFalse(FamilyMember.objects.filter(user=kid).exists())
+
+    def test_deleting_adult_user_removes_their_member(self):
+        from core.models import FamilyMember, FamilyMembership  # noqa: PLC0415
+
+        spouse = User.objects.create_user(username="fm_spouse", password="pass12345")
+        FamilyMembership.objects.create(account=self.account, user=spouse, role="member")
+        self.assertTrue(FamilyMember.objects.filter(name="fm_spouse").exists())
+        spouse.delete()
+        self.assertFalse(FamilyMember.objects.filter(name="fm_spouse").exists())
+
+    def test_revoking_kid_login_keeps_kid_member(self):
+        from core.models import FamilyMember, FamilyMembership  # noqa: PLC0415
+        from school.models import Student  # noqa: PLC0415
+
+        kid = User.objects.create_user(username="fm_kid2", password="pass12345")
+        student = Student.objects.create(account=self.account, name="Maya")
+        student.member.user = kid
+        student.member.save(update_fields=["user"])
+        FamilyMembership.objects.create(account=self.account, user=kid, role="student")
+
+        kid.delete()
+        member = FamilyMember.objects.get(pk=student.member_id)
+        self.assertIsNone(member.user)
+        self.assertTrue(member.is_kid)
+
+    def test_student_creates_kid_member_and_names_stay_in_sync(self):
+        from school.models import Student  # noqa: PLC0415
+
+        student = Student.objects.create(account=self.account, name="Maya")
+        self.assertTrue(student.member.is_kid)
+        self.assertEqual(student.member.name, "Maya")
+
+        student.name = "Maya R."
+        student.save()
+        student.member.refresh_from_db()
+        self.assertEqual(student.member.name, "Maya R.")
+
+        student.member.name = "Mia"
+        student.member.save()
+        student.refresh_from_db()
+        self.assertEqual(student.name, "Mia")
+
+    def test_new_members_get_distinct_colors_and_increasing_order(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        a = FamilyMember.objects.create(account=self.account, name="A")
+        b = FamilyMember.objects.create(account=self.account, name="B")
+        owner_member = FamilyMember.objects.get(user=self.owner)
+        self.assertEqual(len({owner_member.color, a.color, b.color}), 3)
+        self.assertLess(owner_member.sort_order, a.sort_order)
+        self.assertLess(a.sort_order, b.sort_order)
+
+    def test_explicit_color_is_kept(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        m = FamilyMember.objects.create(account=self.account, name="C", color="#123456")
+        self.assertEqual(m.color, "#123456")
+
+    def test_member_with_student_is_protected(self):
+        from django.db.models import ProtectedError  # noqa: PLC0415
+
+        from school.models import Student  # noqa: PLC0415
+
+        student = Student.objects.create(account=self.account, name="Maya")
+        with self.assertRaises(ProtectedError):
+            student.member.delete()
+
+
+class FamilyMemberViewsTestCase(TestCase):
+    def setUp(self):
+        from core.models import FamilyAccount, FamilyMember, FamilyMembership  # noqa: PLC0415
+
+        self.owner = User.objects.create_user(username="fmv_owner", password="pass12345")
+        self.account = FamilyAccount.objects.create(name="FMV", slug="fmv-426", owner=self.owner)
+        FamilyMembership.objects.create(account=self.account, user=self.owner, role="owner")
+        self.toddler = FamilyMember.objects.create(account=self.account, name="Toddler", is_kid=True)
+
+        other_owner = User.objects.create_user(username="fmv_other", password="pass12345")
+        other_account = FamilyAccount.objects.create(name="Other", slug="fmv-other", owner=other_owner)
+        FamilyMembership.objects.create(account=other_account, user=other_owner, role="owner")
+        self.other_member = FamilyMember.objects.create(account=other_account, name="Stranger")
+
+        self.client.login(username="fmv_owner", password="pass12345")
+
+    def test_list_shows_only_own_family(self):
+        response = self.client.get("/family/")
+        self.assertContains(response, "Toddler")
+        self.assertNotContains(response, "Stranger")
+
+    def test_list_available_on_free_tier(self):
+        self.assertEqual(self.account.tier, "free")
+        self.assertEqual(self.client.get("/family/").status_code, 200)
+
+    def test_create_member(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        response = self.client.post("/family/add/", {"name": "Grandma", "emoji": "", "color": "#10B981", "is_kid": ""})
+        self.assertRedirects(response, "/family/")
+        grandma = FamilyMember.objects.get(name="Grandma")
+        self.assertEqual(grandma.account, self.account)
+        self.assertEqual(grandma.color, "#10B981")
+        self.assertFalse(grandma.is_kid)
+
+    def test_rejects_invalid_color(self):
+        response = self.client.post("/family/add/", {"name": "X", "color": "red"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Pick a color.")
+
+    def test_update_member(self):
+        self.client.post(f"/family/{self.toddler.pk}/edit/", {"name": "Toddy", "color": "#EF4444", "is_kid": "on"})
+        self.toddler.refresh_from_db()
+        self.assertEqual(self.toddler.name, "Toddy")
+        self.assertEqual(self.toddler.color, "#EF4444")
+
+    def test_adult_login_cannot_be_flagged_as_kid(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        me = FamilyMember.objects.get(user=self.owner)
+        self.client.post(f"/family/{me.pk}/edit/", {"name": me.name, "color": me.color, "is_kid": "on"})
+        me.refresh_from_db()
+        self.assertFalse(me.is_kid)
+
+    def test_cannot_touch_other_familys_member(self):
+        pk = self.other_member.pk
+        self.assertEqual(self.client.get(f"/family/{pk}/edit/").status_code, 404)
+        self.assertEqual(self.client.post(f"/family/{pk}/delete/").status_code, 404)
+        self.assertEqual(self.client.post(f"/family/{pk}/move/up/").status_code, 404)
+
+    def test_delete_plain_member(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        self.client.post(f"/family/{self.toddler.pk}/delete/")
+        self.assertFalse(FamilyMember.objects.filter(pk=self.toddler.pk).exists())
+
+    def test_cannot_delete_member_with_login(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        me = FamilyMember.objects.get(user=self.owner)
+        self.client.post(f"/family/{me.pk}/delete/")
+        self.assertTrue(FamilyMember.objects.filter(pk=me.pk).exists())
+
+    def test_cannot_delete_member_with_school_profile(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+        from school.models import Student  # noqa: PLC0415
+
+        student = Student.objects.create(account=self.account, name="Maya")
+        response = self.client.post(f"/family/{student.member_id}/delete/")
+        self.assertRedirects(response, "/family/")
+        self.assertTrue(FamilyMember.objects.filter(pk=student.member_id).exists())
+
+    def test_move_up_and_down(self):
+        from core.models import FamilyMember  # noqa: PLC0415
+
+        def order():
+            return list(FamilyMember.objects.filter(account=self.account).values_list("name", flat=True))
+
+        me = FamilyMember.objects.get(user=self.owner)
+        self.assertEqual(order(), [me.name, "Toddler"])
+        self.client.post(f"/family/{self.toddler.pk}/move/up/")
+        self.assertEqual(order(), ["Toddler", me.name])
+        self.client.post(f"/family/{self.toddler.pk}/move/up/")  # already first: no-op
+        self.assertEqual(order(), ["Toddler", me.name])
+        self.client.post(f"/family/{self.toddler.pk}/move/down/")
+        self.assertEqual(order(), [me.name, "Toddler"])
+
+    def test_move_rejects_unknown_direction(self):
+        self.assertEqual(self.client.post(f"/family/{self.toddler.pk}/move/sideways/").status_code, 404)
+
+    def test_student_role_is_redirected_away(self):
+        from core.models import FamilyMembership  # noqa: PLC0415
+        from school.models import Student  # noqa: PLC0415
+
+        kid = User.objects.create_user(username="fmv_kid", password="pass12345")
+        student = Student.objects.create(account=self.account, name="Maya")
+        student.member.user = kid
+        student.member.save(update_fields=["user"])
+        FamilyMembership.objects.create(account=self.account, user=kid, role="student")
+        self.client.login(username="fmv_kid", password="pass12345")
+        self.assertRedirects(self.client.get("/family/"), "/school/agenda/", fetch_redirect_response=False)
+
+    def test_data_export_includes_members(self):
+        import io  # noqa: PLC0415
+        import zipfile  # noqa: PLC0415
+
+        from core.data_export import build_export_zip  # noqa: PLC0415
+
+        with zipfile.ZipFile(io.BytesIO(build_export_zip(self.account))) as zf:
+            csv_text = zf.read("family_members.csv").decode()
+        self.assertIn("Toddler", csv_text)
+        self.assertNotIn("Stranger", csv_text)
+
+
+class FamilyMemberBackfillMigrationTestCase(TransactionTestCase):
+    """#426 — existing adults and students (including a kid with a login)
+    come through core/0010 + school/0006-0007 with the login moved onto
+    FamilyMember.user."""
+
+    before = [("core", "0009_familymember"), ("school", "0004_historicalstudent_user_student_user")]
+
+    def test_backfill(self):
+        from django.db import connection  # noqa: PLC0415
+        from django.db.migrations.executor import MigrationExecutor  # noqa: PLC0415
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        old = executor.loader.project_state(self.before).apps
+        OldUser = old.get_model("auth", "User")
+        Account = old.get_model("core", "FamilyAccount")
+        Membership = old.get_model("core", "FamilyMembership")
+        OldStudent = old.get_model("school", "Student")
+
+        parent = OldUser.objects.create(username="mig_parent", first_name="Pat")
+        kid = OldUser.objects.create(username="mig_kid")
+        account = Account.objects.create(name="Mig", slug="mig-426", owner=parent)
+        Membership.objects.create(account=account, user=parent, role="owner")
+        Membership.objects.create(account=account, user=kid, role="student")
+        with_login = OldStudent.objects.create(account=account, name="Maya", user=kid)
+        without_login = OldStudent.objects.create(account=account, name="Sam")
+
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+        from core.models import FamilyMember  # noqa: PLC0415
+        from school.models import Student  # noqa: PLC0415
+
+        adult = FamilyMember.objects.get(account_id=account.id, user_id=parent.id)
+        self.assertEqual(adult.name, "Pat")
+        self.assertFalse(adult.is_kid)
+
+        maya = Student.objects.get(pk=with_login.pk)
+        self.assertTrue(maya.member.is_kid)
+        self.assertEqual(maya.member.user_id, kid.id)
+        self.assertEqual(maya.member.name, "Maya")
+
+        sam = Student.objects.get(pk=without_login.pk)
+        self.assertIsNone(sam.member.user_id)
+
+        members = FamilyMember.objects.filter(account_id=account.id)
+        self.assertEqual(members.count(), 3)
+        self.assertEqual(len(set(members.values_list("color", flat=True))), 3)
 
 
 class FaviconRedirectTestCase(TestCase):

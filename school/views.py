@@ -62,7 +62,8 @@ class StudentDeleteView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountSc
 class GiveAccessView(LoginRequiredMixin, SubscriptionRequiredMixin, View):
     """#407 — parent-only. Sets a username + password directly for a Student
     (no email required, unlike the adult invite flow), creating the User +
-    FamilyMembership(role="student") in one step and linking Student.user.
+    FamilyMembership(role="student") in one step and linking it to the kid's
+    FamilyMember (#426).
     Never creates an EmailVerification row — same as the invited-member
     path (#377) — so EmailVerificationMiddleware never blocks a kid's login."""
 
@@ -78,21 +79,23 @@ class GiveAccessView(LoginRequiredMixin, SubscriptionRequiredMixin, View):
         data = form.cleaned_data
         user = User.objects.create_user(username=data["username"], password=data["password1"])
         FamilyMembership.objects.create(account=request.account, user=user, role="student")
-        student.user = user
-        student.save(update_fields=["user"])
+        member = student.member
+        member.user = user
+        member.save(update_fields=["user"])
         messages.success(request, f"Login access granted to {student.name}.")
         return redirect("school:student_detail", pk=student.pk)
 
 
 class RevokeAccessView(LoginRequiredMixin, SubscriptionRequiredMixin, View):
     """Deleting the User cascades the FamilyMembership (on_delete=CASCADE)
-    and nulls Student.user (on_delete=SET_NULL) — removes the login without
-    touching the Student record or their assignment history."""
+    and nulls FamilyMember.user (on_delete=SET_NULL) — removes the login
+    without touching the kid's FamilyMember, Student record or their
+    assignment history."""
 
     def post(self, request, pk):
         student = get_scoped_object_or_404(Student, request.account, pk=pk)
-        if student.user_id:
-            student.user.delete()
+        if student.member.user_id:
+            student.member.user.delete()
             messages.success(request, f"Access revoked for {student.name}.")
         return redirect("school:student_detail", pk=student.pk)
 
@@ -164,7 +167,7 @@ class AssignmentCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, Create
         # #410 — self-service: a student-role user may only add assignments
         # to their own courses, never a sibling's.
         if getattr(self.request, "membership_role", None) == "student":
-            own_student = getattr(self.request.user, "student_profile", None)
+            own_student = Student.for_user(self.request.user, self.request.account)
             if own_student is None or course.student_id != own_student.id:
                 raise Http404
         return course
@@ -219,7 +222,7 @@ class AssignmentDeleteView(
 # ── Kid login: "My Agenda" (#409) ────────────────────────────────────────────
 
 def _own_student_or_404(request):
-    student = getattr(request.user, "student_profile", None)
+    student = Student.for_user(request.user, request.account)
     if student is None:
         raise Http404("No linked student profile.")
     return student

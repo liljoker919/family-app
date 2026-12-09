@@ -8,6 +8,7 @@ from .models import Assignment, Course, Student, Subtask
 class StudentAdmin(SimpleHistoryAdmin):
     list_display = ["name", "school_name", "grade_level", "account"]
     search_fields = ["name", "school_name"]
+    raw_id_fields = ["member"]
 
 
 @admin.register(Course)
