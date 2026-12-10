@@ -136,18 +136,29 @@ def _pay_with_test_card(page):
     so Stripe shows it pre-filled and locked. With several payment methods
     enabled (Card, Klarna, Cash App, Bank...) the card fields only appear
     once "Card" is picked."""
+    # Stripe has used both sets of placeholders; accept either.
+    def field(*placeholders):
+        def make(frame):
+            loc = frame.get_by_placeholder(placeholders[0], exact=True)
+            for ph in placeholders[1:]:
+                loc = loc.or_(frame.get_by_placeholder(ph, exact=True))
+            return loc
+        return make
+
+    card_number_field = field("Card number", "1234 1234 1234 1234")
     _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))
-    card_number = _maybe_in_any_frame(page, lambda f: f.get_by_placeholder("1234 1234 1234 1234"))
+    card_number = _maybe_in_any_frame(page, card_number_field)
     if card_number is None:
         option = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("card-accordion-item-button"))
         (option or _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))).click()
-        card_number = _in_any_frame(page, lambda f: f.get_by_placeholder("1234 1234 1234 1234"))
+        card_number = _in_any_frame(page, card_number_field)
     card_number.fill("4242424242424242")
-    _in_any_frame(page, lambda f: f.get_by_placeholder("MM / YY")).fill("12/34")
-    _in_any_frame(page, lambda f: f.get_by_placeholder("CVC")).fill("123")
-    for placeholder, value in [("Full name on card", "E2E Test"), ("ZIP", "27601")]:
-        field = _maybe_in_any_frame(page, lambda f, ph=placeholder: f.get_by_placeholder(ph))
-        if field is not None:
-            field.fill(value)
+    _in_any_frame(page, field("MM / YY")).fill("12/34")
+    _in_any_frame(page, field("Security code", "CVC")).fill("123")
+    for make, value in [(field("First and last name", "Full name on card"), "E2E Test"),
+                        (field("ZIP code", "ZIP"), "27601")]:
+        found = _maybe_in_any_frame(page, make)
+        if found is not None:
+            found.fill(value)
     submit = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("hosted-payment-submit-button"))
     (submit or _in_any_frame(page, lambda f: f.get_by_role("button", name="Subscribe", exact=True))).click()
