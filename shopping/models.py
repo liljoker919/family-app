@@ -28,6 +28,10 @@ def _guess_category(name: str) -> str:
     return "PANTRY"
 
 
+# Lists a Free-plan family can have, the default Groceries list included (#446).
+FREE_LIST_LIMIT = 3
+
+
 class ShoppingList(models.Model):
     """#431 — a named list. Grocery lists group items by aisle (with the
     keyword auto-categorizer); checklists are plain tick-box lists for
@@ -82,6 +86,17 @@ class ShoppingList(models.Model):
         """All of a family's lists, making sure the default one exists."""
         cls.default_for(account)
         return cls.objects.filter(account=account)
+
+    @classmethod
+    def can_add(cls, account):
+        """Free families get FREE_LIST_LIMIT lists in total (#446); the
+        Family plan has no cap. Lists made before the cap stay put, they
+        just can't add more until they're under it again."""
+        if not account:
+            return False
+        if account.tier == account.TIER_FAMILY:
+            return True
+        return cls.objects.filter(account=account).count() < FREE_LIST_LIMIT
 
 
 class ShoppingItem(models.Model):

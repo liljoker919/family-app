@@ -5,18 +5,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hey Famly — One Place for Everything Your Family Runs On</title>
-  <meta name="description" content="Hey Famly keeps your vehicles, home maintenance, calendar, vacations, recipes, shopping list, and to-dos in one shared home for your household.">
+  <meta name="description" content="Hey Famly keeps your family calendar, kids' schoolwork, meal plan, grocery and packing lists, chores, vehicles, home maintenance and vacations in one shared home for your household.">
   <link rel="canonical" href="https://heyfamlyapp.com/">
 
   <!-- Open Graph / social share previews (#337) -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://heyfamlyapp.com/">
   <meta property="og:title" content="Hey Famly — One Place for Everything Your Family Runs On">
-  <meta property="og:description" content="Hey Famly keeps your vehicles, home maintenance, calendar, vacations, recipes, shopping list, and to-dos in one shared home for your household.">
+  <meta property="og:description" content="Hey Famly keeps your family calendar, kids' schoolwork, meal plan, grocery and packing lists, chores, vehicles, home maintenance and vacations in one shared home for your household.">
   <meta property="og:image" content="https://heyfamlyapp.com{% static 'img/logo.jpg' %}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Hey Famly — One Place for Everything Your Family Runs On">
-  <meta name="twitter:description" content="Hey Famly keeps your vehicles, home maintenance, calendar, vacations, recipes, shopping list, and to-dos in one shared home for your household.">
+  <meta name="twitter:description" content="Hey Famly keeps your family calendar, kids' schoolwork, meal plan, grocery and packing lists, chores, vehicles, home maintenance and vacations in one shared home for your household.">
   <meta name="twitter:image" content="https://heyfamlyapp.com{% static 'img/logo.jpg' %}">
 
   <!-- Structured data for search indexing (#334) — kept in sync with the
@@ -30,7 +30,7 @@
     "url": "https://heyfamlyapp.com",
     "operatingSystem": "Web",
     "applicationCategory": "LifestyleApplication",
-    "description": "Hey Famly is a shared household organizer: a synced family calendar, vehicle maintenance tracking, home repair scheduling, a family task board, recipe and shopping list management, and vacation planning, all in one place.",
+    "description": "Hey Famly is a shared household organizer: a color-coded family calendar that shows your Google and Outlook calendars alongside family events, school classes and assignments, a cookbook and weekly meal plan, grocery and packing lists, a family task board with repeating chores, vehicle and home maintenance tracking, and vacation planning, all in one place.",
     "offers": [
       { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD" },
       { "@type": "Offer", "name": "Family", "price": "4.99", "priceCurrency": "USD" }
@@ -91,8 +91,8 @@
       One Place for Everything Your Family Runs On
     </h1>
     <p class="mt-6 text-lg text-gray-600 max-w-2xl mx-auto">
-      Hey Famly keeps your vehicles, home maintenance, calendar, vacations, recipes, shopping list,
-      and to-dos in one shared home for your household — no more scattered spreadsheets and sticky notes.
+      Hey Famly keeps your family calendar, kids' schoolwork, meal plan, lists, chores, vehicles,
+      home maintenance and vacations in one shared home for your household — no more scattered spreadsheets and sticky notes.
     </p>
     <div class="mt-10 flex items-center justify-center gap-4">
       <a href="{% url 'core:onboarding_signup' %}"
@@ -114,10 +114,47 @@
 
         <div id="calendar">
           <img src="{% static 'img/features/calendar.jpg' %}" alt="" class="h-16 w-16 rounded-xl object-cover">
-          <h2 class="mt-4 text-lg font-semibold text-gray-900">A Shared Family Calendar That Actually Stays in Sync</h2>
+          <h2 class="mt-4 text-lg font-semibold text-gray-900">One Family Calendar, Color-Coded by Person</h2>
           <p class="mt-2 text-gray-600">
-            Pulls automatically from vehicle service dates, maintenance deadlines, vacation windows, and task
-            due dates, plus optional Google/Outlook sync. No manual double-entry.
+            Give everyone a color and see at a glance who's going where. Events can repeat weekly, monthly or on
+            your own schedule, and service dates, maintenance deadlines, trips, task due dates and class times
+            show up on their own. See your Google, Outlook or iCloud calendars alongside family events, too.
+          </p>
+        </div>
+
+        <div id="school">
+          <div class="flex h-16 w-16 items-center justify-center rounded-xl bg-indigo-50 text-3xl" aria-hidden="true">🎒</div>
+          <h2 class="mt-4 text-lg font-semibold text-gray-900">School, Without the Surprise Due Dates</h2>
+          <p class="mt-2 text-gray-600">
+            Track each kid's classes and assignments, see what's due soon on the dashboard, and give kids
+            their own login with a simple agenda of their week.
+          </p>
+        </div>
+
+        <div id="cookbook">
+          <img src="{% static 'img/features/meal_planning.jpg' %}" alt="" class="h-16 w-16 rounded-xl object-cover">
+          <h2 class="mt-4 text-lg font-semibold text-gray-900">Cookbook &amp; Meal Plan</h2>
+          <p class="mt-2 text-gray-600">
+            Save the recipes your family actually makes, plan the week's dinners, and send the ingredients
+            to your grocery list in one tap.
+          </p>
+        </div>
+
+        <div id="lists">
+          <div class="flex h-16 w-16 items-center justify-center rounded-xl bg-emerald-50 text-3xl" aria-hidden="true">📝</div>
+          <h2 class="mt-4 text-lg font-semibold text-gray-900">Grocery Lists, Packing Lists, Any List</h2>
+          <p class="mt-2 text-gray-600">
+            A shared grocery list sorted by aisle, plus checklists for packing, errands and anything else.
+            Tick things off, then reset the list for next time.
+          </p>
+        </div>
+
+        <div id="tasks">
+          <img src="{% static 'img/features/task.jpg' %}" alt="" class="h-16 w-16 rounded-xl object-cover">
+          <h2 class="mt-4 text-lg font-semibold text-gray-900">A Family Task Board Everyone Actually Uses</h2>
+          <p class="mt-2 text-gray-600">
+            Kanban-style chores and to-dos. Assign them to family members, set them to repeat, and mark
+            them done from your phone.
           </p>
         </div>
 
@@ -135,22 +172,6 @@
           <h2 class="mt-4 text-lg font-semibold text-gray-900">Vehicle Tracking Without the Glovebox Folder</h2>
           <p class="mt-2 text-gray-600">
             Service history, mileage, and registration-expiration reminders for every car in the family.
-          </p>
-        </div>
-
-        <div id="tasks">
-          <img src="{% static 'img/features/task.jpg' %}" alt="" class="h-16 w-16 rounded-xl object-cover">
-          <h2 class="mt-4 text-lg font-semibold text-gray-900">A Family Task Board Everyone Actually Uses</h2>
-          <p class="mt-2 text-gray-600">
-            Kanban-style chores and to-dos, assign to family members, mark done from your phone.
-          </p>
-        </div>
-
-        <div id="cookbook">
-          <img src="{% static 'img/features/meal_planning.jpg' %}" alt="" class="h-16 w-16 rounded-xl object-cover">
-          <h2 class="mt-4 text-lg font-semibold text-gray-900">Meal Planning That Feeds Your Shopping List</h2>
-          <p class="mt-2 text-gray-600">
-            Save recipes, then add their ingredients to your shopping list in one tap.
           </p>
         </div>
 
@@ -180,7 +201,9 @@
           <h3 class="text-lg font-semibold text-gray-900">Free</h3>
           <p class="mt-1 text-3xl font-bold text-gray-900">$0<span class="text-base font-normal text-gray-500">/mo</span></p>
           <ul class="mt-6 space-y-2 text-sm text-gray-600 flex-1">
-            <li>✓ Tasks &amp; Shopping List</li>
+            <li>✓ Dashboard</li>
+            <li>✓ Task board with repeating chores</li>
+            <li>✓ Up to 3 lists (groceries, packing, checklists)</li>
             <li>✓ Up to 2 members</li>
           </ul>
           <a href="{% url 'core:onboarding_signup' %}"
@@ -197,9 +220,12 @@
           <p class="mt-1 text-3xl font-bold text-gray-900">$4.99<span class="text-base font-normal text-gray-500">/mo</span></p>
           <ul class="mt-6 space-y-2 text-sm text-gray-600 flex-1">
             <li>✓ Everything in Free</li>
-            <li>✓ All modules (vehicles, home maintenance, calendar, vacations, recipes)</li>
-            <li>✓ Unlimited members</li>
-            <li>✓ Google/Outlook calendar sync</li>
+            <li>✓ Family calendar with member colors and repeating events</li>
+            <li>✓ See your Google/Outlook calendars alongside family events</li>
+            <li>✓ School: classes, assignments and kid logins</li>
+            <li>✓ Cookbook &amp; meal plan</li>
+            <li>✓ Vehicles, home maintenance and vacations</li>
+            <li>✓ Unlimited lists and members</li>
           </ul>
           <a href="{% url 'core:onboarding_signup' %}?plan=family"
              class="mt-8 rounded-lg bg-brand-terracotta px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-brand-terracotta-hover">

@@ -2014,6 +2014,18 @@ class LandingPageViewTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "One Place for Everything Your Family Runs On")
 
+    def test_copy_matches_the_app_447(self):
+        """#447 — no two-way sync claim; School, lists and the meal plan are
+        described; pricing lists the 3-list Free cap from docs/PLANS.md."""
+        response = self.client.get("/")
+        for gone in ("Stays in Sync", "double-entry", "Google/Outlook calendar sync", "Meal Planning That"):
+            self.assertNotContains(response, gone)
+        for present in ('id="school"', 'id="lists"', "Cookbook &amp; Meal Plan", "alongside family events",
+                        "Up to 3 lists", "member colors", "repeating"):
+            self.assertContains(response, present)
+        self.assertContains(response, "school classes and assignments")  # structured data
+        self.assertContains(response, "kids' schoolwork, meal plan")
+
     def test_start_free_links_to_onboarding_signup(self):
         response = self.client.get("/")
         self.assertContains(response, "/onboarding/signup/")

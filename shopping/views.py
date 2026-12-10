@@ -13,7 +13,7 @@ from django.views.generic import CreateView, DeleteView, TemplateView, UpdateVie
 from core.mixins import AccountScopedMixin, AccountStampMixin, get_scoped_object_or_404
 
 from .forms import ShoppingItemForm, ShoppingListForm
-from .models import ShoppingItem, ShoppingList, _guess_category
+from .models import FREE_LIST_LIMIT, ShoppingItem, ShoppingList, _guess_category
 
 
 def _list_url(shopping_list):
@@ -58,6 +58,8 @@ class ShoppingListView(LoginRequiredMixin, TemplateView):
         else:
             items = items.order_by("checked", "added_at", "id")
         context.update(lists=lists, current=current, items=list(items))
+        context["can_add_list"] = ShoppingList.can_add(account)
+        context["free_list_limit"] = FREE_LIST_LIMIT
         context["checked_count"] = sum(1 for i in context["items"] if i.checked)
         return context
 
@@ -66,6 +68,15 @@ class ListCreateView(LoginRequiredMixin, AccountStampMixin, CreateView):
     model = ShoppingList
     form_class = ShoppingListForm
     template_name = "shopping/list_form.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and request.account and not ShoppingList.can_add(request.account):
+            messages.info(
+                request,
+                f"The Free plan includes {FREE_LIST_LIMIT} lists. Upgrade to Family for as many as you like.",
+            )
+            return redirect("core:upgrade_required")
+        return super().dispatch(request, *args, **kwargs)
 
     def get_initial(self):
         return {"kind": ShoppingList.KIND_CHECKLIST, "color": "#64748B"}

@@ -4,10 +4,18 @@
 
 {% block header_actions %}
 <div class="flex items-center gap-2">
+  {% if can_add_list %}
   <a href="{% url 'shopping:list_create' %}"
      class="inline-flex items-center gap-2 rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
     + New List
   </a>
+  {% else %}
+  <a href="{% url 'core:upgrade_required' %}" data-testid="list-limit"
+     title="The Free plan includes {{ free_list_limit }} lists"
+     class="inline-flex items-center gap-2 rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-200 transition-colors">
+    {{ free_list_limit }} of {{ free_list_limit }} lists · Upgrade for more
+  </a>
+  {% endif %}
   {% if current %}
   <a href="{% url 'shopping:item_create' %}?list={{ current.pk }}"
      class="inline-flex items-center gap-2 rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover transition-colors">
