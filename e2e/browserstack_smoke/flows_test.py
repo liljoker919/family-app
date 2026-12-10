@@ -228,3 +228,34 @@ def test_family_member_color_picker(logged_in_page):
         if row().count():
             row().get_by_role("link", name="Remove").click()
             page.get_by_role("button", name="Remove").click()
+
+
+def test_phone_width_menu_and_calendar(logged_in_page):
+    """#456 — at phone width the sidebar hides behind the ☰ button, pages
+    don't scroll sideways, and the calendar opens on its List view.
+    Read-only; nothing is created on production. Real Safari vs. Chrome is
+    the point here, so this one stays on BrowserStack (the rest of the
+    phone checks are in the local suite, e2e/coverage_test.py)."""
+    page = logged_in_page
+    page.set_viewport_size({"width": 390, "height": 844})
+
+    def fits():
+        width = page.evaluate("document.documentElement.scrollWidth")
+        assert width <= 390, f"{page.url} is {width}px wide on a 390px screen"
+
+    page.goto("/dashboard/")
+    sidebar = page.locator("[data-testid=sidebar]")
+    expect(sidebar).not_to_be_in_viewport()
+    fits()
+    page.locator("[data-testid=menu-button]").click()
+    expect(sidebar).to_be_in_viewport()
+    sidebar.get_by_role("link", name="Calendar").click()
+    page.wait_for_url("**/calendar/")
+    expect(sidebar).not_to_be_in_viewport()
+    expect(page.locator(".fc-list, .fc-list-empty").first).to_be_visible()
+    expect(page.locator(".fc-footer-toolbar").get_by_role("button", name="Month")).to_be_visible()
+    fits()
+
+    for path in ["/tasks/", "/shopping/", "/profile/"]:
+        page.goto(path)
+        fits()

@@ -67,14 +67,18 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     # Stripe's own public Checkout page, addressed by label/placeholder
     # rather than guessed element IDs since Stripe owns and can change that
     # markup independently of this app.
-    page.get_by_label("Email").fill("e2e_stripe_user@example.com")
-    page.get_by_placeholder("1234 1234 1234 1234").fill("4242424242424242")
-    page.get_by_placeholder("MM / YY").fill("12/34")
-    page.get_by_placeholder("CVC").fill("123")
-    cardholder_name = page.get_by_label("Cardholder name")
-    if cardholder_name.count():
-        cardholder_name.fill("E2E Test")
-    page.get_by_test_id("hosted-payment-submit-button").click()
+    try:
+        _pay_with_test_card(page)
+    except Exception:
+        # Stripe owns this page and changes it; keep a copy of what it looked
+        # like so the fix doesn't have to be guessed (uploaded with the
+        # e2e-test-results artifact).
+        import pathlib  # noqa: PLC0415
+
+        out = pathlib.Path("test-results")
+        out.mkdir(exist_ok=True)
+        (out / "stripe-checkout-page.html").write_text(page.content(), encoding="utf-8")
+        raise
 
     # Back on the app — the Checkout session's success_url is onboarding_complete.
     page.wait_for_url(f"{live_server.url}/**", timeout=30000)
@@ -92,6 +96,83 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     account.refresh_from_db()
     assert account.tier == FamilyAccount.TIER_FAMILY
 
-    # Previously Family-tier-gated modules (#308) are now reachable.
+    # Previously Family-tier-gated modules (#308) are now reachable. A fresh
+    # sign-up must confirm its email before using the app (#377); stand in
+    # for clicking the emailed link, which this test has no inbox for.
+    from django.utils import timezone  # noqa: PLC0415
+
+    from core.models import EmailVerification  # noqa: PLC0415
+
+    EmailVerification.objects.filter(user__username=account.owner.username).update(
+        verified=True, verified_at=timezone.now(),
+    )
     page.goto(f"{live_server.url}/vehicles/")
     expect(page).to_have_title("Vehicles — Hey Famly")
+
+
+
+def _in_any_frame(page, make, timeout=30.0):
+    """Stripe's newer Checkout renders the payment form inside its own
+    (sometimes nested) iframes, so look in every frame, not just the page.
+    `make(frame)` builds the locator; returns the first visible match."""
+    import time  # noqa: PLC0415
+
+    deadline = time.monotonic() + timeout
+    while True:
+        for frame in page.frames:
+            try:
+                loc = make(frame).first
+                if loc.count() and loc.is_visible():
+                    return loc
+            except Exception:  # noqa: S112 — a frame can detach mid-scan
+                continue
+        if time.monotonic() > deadline:
+            raise AssertionError("not found in any Stripe frame")
+        page.wait_for_timeout(500)
+
+
+def _maybe_in_any_frame(page, make, timeout=3.0):
+    try:
+        return _in_any_frame(page, make, timeout)
+    except AssertionError:
+        return None
+
+
+def _pay_with_test_card(page):
+    """Fill Stripe's hosted Checkout with the always-succeeds test card.
+
+    The email is left alone: the app passes the account's email to Checkout,
+    so Stripe shows it pre-filled and locked. With several payment methods
+    enabled (Card, Klarna, Cash App, Bank...) the card fields only appear
+    once "Card" is picked."""
+    # Stripe has used both sets of placeholders; accept either.
+    def field(*placeholders):
+        def make(frame):
+            loc = frame.get_by_placeholder(placeholders[0], exact=True)
+            for ph in placeholders[1:]:
+                loc = loc.or_(frame.get_by_placeholder(ph, exact=True))
+            return loc
+        return make
+
+    card_number_field = field("Card number", "1234 1234 1234 1234")
+    _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))
+    card_number = _maybe_in_any_frame(page, card_number_field)
+    if card_number is None:
+        option = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("card-accordion-item-button"))
+        (option or _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))).click()
+        card_number = _in_any_frame(page, card_number_field)
+    card_number.fill("4242424242424242")
+    _in_any_frame(page, field("MM / YY")).fill("12/34")
+    _in_any_frame(page, field("Security code", "CVC")).fill("123")
+    for make, value in [(field("First and last name", "Full name on card"), "E2E Test"),
+                        (field("ZIP code", "ZIP"), "27601")]:
+        found = _maybe_in_any_frame(page, make)
+        if found is not None:
+            found.fill(value)
+    # Stripe Link's "Save my information" comes pre-ticked and then demands
+    # a mobile number; a test card checkout doesn't want either.
+    save_info = _maybe_in_any_frame(page, lambda f: f.get_by_label("Save my information for faster checkout"))
+    if save_info is not None and save_info.is_checked():
+        save_info.uncheck(force=True)
+    submit = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("hosted-payment-submit-button"))
+    (submit or _in_any_frame(page, lambda f: f.get_by_role("button", name="Subscribe", exact=True))).click()
