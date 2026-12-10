@@ -9,8 +9,8 @@ admin.site.unregister(User)
 
 @admin.register(FamilyAccount)
 class FamilyAccountAdmin(admin.ModelAdmin):
-    list_display = ["name", "slug", "owner", "is_active", "created_at"]
-    list_filter = ["is_active"]
+    list_display = ["name", "slug", "owner", "tier", "comped", "is_active", "created_at"]
+    list_filter = ["is_active", "tier", "comped"]
     search_fields = ["name", "slug", "owner__username", "owner__email"]
 
 

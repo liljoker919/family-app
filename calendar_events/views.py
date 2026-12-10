@@ -406,7 +406,7 @@ def calendar_json_view(request):
         return dt
 
     account = request.account
-    if not account or account.tier != account.TIER_FAMILY:
+    if not account or not account.has_family_access:
         return JsonResponse({"error": "Family plan required"}, status=403)
 
     start_dt = _parse(request.GET.get("start", ""))

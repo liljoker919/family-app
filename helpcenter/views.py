@@ -2,14 +2,14 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404
 from django.views.generic import TemplateView
 
-from core.models import FamilyAccount, UserProfile
+from core.models import UserProfile
 
 from .content import TOPICS, WHATS_NEW, get_topic, is_unseen, latest_update_id
 
 
 def _on_family_plan(request):
     account = request.account
-    return bool(account) and account.tier == FamilyAccount.TIER_FAMILY
+    return bool(account) and account.has_family_access
 
 
 class HelpIndexView(LoginRequiredMixin, TemplateView):

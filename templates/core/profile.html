@@ -94,10 +94,15 @@
         Manage Subscription
       </button>
     </form>
+    {% elif request.account.comped %}
+    <p class="text-sm text-gray-600" data-testid="comped-plan">
+      {{ request.account.name }} has <strong>complimentary Family access</strong> — every module unlocked,
+      unlimited lists and members, nothing to pay.
+    </p>
     {% else %}
     <p class="text-sm text-gray-600 mb-4">
       {{ request.account.name }} is on the <strong>Free</strong> plan (Tasks, up to 3 lists and 2 members).
-      Upgrade to Family to unlock vehicles, home maintenance, calendar sync, recipes, and vacations.
+      Upgrade to Family to unlock the calendar, school, cookbook &amp; meal plan, vehicles, home maintenance and vacations.
     </p>
     <form method="post" action="{% url 'core:upgrade_start' %}">
       {% csrf_token %}
