@@ -96,7 +96,16 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     account.refresh_from_db()
     assert account.tier == FamilyAccount.TIER_FAMILY
 
-    # Previously Family-tier-gated modules (#308) are now reachable.
+    # Previously Family-tier-gated modules (#308) are now reachable. A fresh
+    # sign-up must confirm its email before using the app (#377); stand in
+    # for clicking the emailed link, which this test has no inbox for.
+    from django.utils import timezone  # noqa: PLC0415
+
+    from core.models import EmailVerification  # noqa: PLC0415
+
+    EmailVerification.objects.filter(user__username=account.owner.username).update(
+        verified=True, verified_at=timezone.now(),
+    )
     page.goto(f"{live_server.url}/vehicles/")
     expect(page).to_have_title("Vehicles — Hey Famly")
 
