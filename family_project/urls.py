@@ -37,6 +37,7 @@ urlpatterns = [
     path("shopping/", include("shopping.urls", namespace="shopping")),
     path("tasks/", include("tasks.urls", namespace="tasks")),
     path("school/", include("school.urls", namespace="school")),
+    path("help/", include("helpcenter.urls", namespace="help")),
 ]
 
 if settings.DEBUG:

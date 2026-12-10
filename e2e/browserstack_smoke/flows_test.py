@@ -26,6 +26,9 @@ MODULE_PATHS = [
     "/school/students/",
     "/profile/",
     "/family/",
+    "/help/",
+    "/help/calendar/",
+    "/help/whats-new/",
 ]
 
 

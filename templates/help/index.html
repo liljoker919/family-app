@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Help — Hey Famly{% endblock %}
+{% block page_title %}Help{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl space-y-8">
+
+  <!-- What's New teaser -->
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <div class="flex items-center justify-between gap-4">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500">What's New</h2>
+      <a href="{% url 'help:whats_new' %}" class="text-sm font-semibold text-brand-terracotta hover:underline">
+        See all updates →{% if whats_new_unseen %} <span class="ml-1 inline-block h-2 w-2 rounded-full bg-brand-terracotta align-middle"></span>{% endif %}
+      </a>
+    </div>
+    <ul class="mt-3 divide-y divide-gray-100">
+      {% for update in recent_updates %}
+      <li class="py-2.5 flex items-baseline gap-3">
+        <span class="shrink-0 w-24 text-xs text-gray-400">{{ update.date|date:"M j, Y" }}</span>
+        <a href="{% url 'help:topic' update.topic %}{% if update.anchor %}#{{ update.anchor }}{% endif %}"
+           class="text-sm font-medium text-gray-900 hover:text-brand-terracotta">{{ update.title }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <!-- Topics -->
+  <section>
+    <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-500">Help by section</h2>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {% for topic in topics %}
+      <a href="{% url 'help:topic' topic.slug %}" data-testid="help-topic-card"
+         class="group flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:border-brand-terracotta transition-colors">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-semibold text-gray-900 group-hover:text-brand-terracotta">{{ topic.title }}</h3>
+          {% include "help/_plan_badge.html" with plan=topic.plan %}
+        </div>
+        <p class="mt-2 text-sm text-gray-500">{{ topic.summary }}</p>
+      </a>
+      {% endfor %}
+    </div>
+    {% if not on_family_plan %}
+    <p class="mt-4 text-sm text-gray-500">
+      Sections marked <strong class="font-medium text-amber-700">Family plan</strong> need the Family plan.
+      <a href="{% url 'core:upgrade_required' %}" class="font-medium text-brand-terracotta hover:underline">See what's included →</a>
+    </p>
+    {% endif %}
+  </section>
+
+  <p class="text-sm text-gray-500">
+    Can't find what you need? Email <a href="mailto:support@heyfamlyapp.com" class="font-medium text-brand-terracotta hover:underline">support@heyfamlyapp.com</a>.
+  </p>
+</div>
+{% endblock %}

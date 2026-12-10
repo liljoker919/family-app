@@ -1,0 +1,24 @@
+<h2 id="overview">Show your other calendars in Hey Famly</h2>
+<p>Calendar Sync shows events from Google Calendar, Outlook, iCloud (Apple Calendar) or Yahoo on your Hey Famly calendar.
+  It works through each calendar's shareable link, so you never give Hey Famly your password.
+  Synced events are read-only here. Change them in the original calendar.</p>
+
+<h2 id="adding">Connecting a calendar</h2>
+<ol>
+  <li>Open the <a href="{% url 'calendar_events:calendar' %}">Calendar</a> and click <strong>Calendar Sync</strong>.</li>
+  <li>Choose the provider, paste the calendar's link, and choose whose calendar it is, or <strong>Whole family</strong>.</li>
+  <li>Click <strong>Add</strong>. Its events appear on the calendar in that person's color.</li>
+</ol>
+<p>The Calendar Sync page has step-by-step instructions for finding the link in each provider. Click <strong>How do I find this?</strong>. In short:</p>
+<ul>
+  <li><strong>Google:</strong> calendar settings → Integrate calendar → <em>Secret address in iCal format</em>.</li>
+  <li><strong>Outlook:</strong> Settings → Calendar → Shared calendars → Publish → copy the <em>ICS</em> link.</li>
+  <li><strong>iCloud:</strong> make the calendar a Public Calendar and copy its share link. A <code>webcal://</code> link is fine.</li>
+  <li><strong>Yahoo:</strong> calendar → Share → copy the <em>ICS</em> link.</li>
+</ul>
+
+<h2 id="troubleshooting">If a feed stops working</h2>
+<p>Each feed shows <strong>✓ Synced</strong> or <strong>⚠ Last sync failed</strong>, with the error, on the Calendar Sync page.
+  The usual fix is to copy a fresh link from the provider, remove the old feed and add the new one.
+  Only links from these four providers are accepted.</p>
+<div class="tip">Anyone with a calendar's public or secret link can see that calendar, so only connect calendars you're comfortable sharing with your family.</div>

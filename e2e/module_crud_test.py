@@ -398,3 +398,20 @@ def test_calendar_repeating_event_delete_one_then_all(live_server, make_authenti
     page.get_by_role("button", name="Delete Event").click()
     page.wait_for_url(f"{live_server.url}/calendar/")
     assert occurrences() == []
+
+
+def test_help_link_opens_page_help_and_whats_new(live_server, make_authenticated_page):
+    """#459 — the ? next to a page title opens that section's help, and
+    What's New is reachable from the Help Center."""
+    page, _user, _account = make_authenticated_page(tier="free")
+
+    page.goto(f"{live_server.url}/tasks/")
+    page.locator("[data-testid=page-help-link]").click()
+    page.wait_for_url(f"{live_server.url}/help/tasks/")
+    expect(page.locator("[data-testid=help-article]")).to_contain_text("Repeating tasks")
+
+    page.locator("[data-testid=sidebar-help]").click()
+    page.wait_for_url(f"{live_server.url}/help/")
+    page.get_by_role("link", name="See all updates").click()
+    page.wait_for_url(f"{live_server.url}/help/whats-new/")
+    expect(page.locator("[data-testid=whats-new-entry]").first).to_be_visible()

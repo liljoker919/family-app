@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ topic.title }} — Help — Hey Famly{% endblock %}
+{% block page_title %}Help: {{ topic.title }}{% endblock %}
+
+{% block content %}
+{% include "help/_styles.html" %}
+<div class="flex max-w-5xl gap-8">
+
+  <article class="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <a href="{% url 'help:index' %}" class="mb-4 inline-block text-sm text-gray-500 hover:text-brand-terracotta">← All help</a>
+    <div class="mb-5 flex flex-wrap items-center gap-3">
+      <p class="text-gray-600">{{ topic.summary }}</p>
+      {% include "help/_plan_badge.html" with plan=topic.plan %}
+    </div>
+    {% if topic.plan == "Family" and not on_family_plan %}
+    <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+      {{ topic.title }} is part of the Family plan.
+      <a href="{% url 'core:upgrade_required' %}" class="font-semibold underline">Upgrade to use it</a>.
+    </div>
+    {% endif %}
+
+    <div class="help-prose" data-testid="help-article">
+      {% include topic_template %}
+    </div>
+
+    {% if updates %}
+    <div class="mt-8 border-t border-gray-100 pt-5">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500">Recent changes</h2>
+      <ul class="mt-2 space-y-1 text-sm">
+        {% for update in updates %}
+        <li><span class="text-gray-400">{{ update.date|date:"M j, Y" }}</span> · {{ update.title }}</li>
+        {% endfor %}
+      </ul>
+      <a href="{% url 'help:whats_new' %}" class="mt-2 inline-block text-sm font-medium text-brand-terracotta hover:underline">All updates →</a>
+    </div>
+    {% endif %}
+  </article>
+
+  <nav class="hidden w-52 shrink-0 lg:block" aria-label="Help sections">
+    <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">Sections</p>
+    <ul class="space-y-0.5 text-sm">
+      {% for t in topics %}
+      <li>
+        <a href="{% url 'help:topic' t.slug %}"
+           class="block rounded-md px-2 py-1.5 {% if t.slug == topic.slug %}bg-gray-100 font-semibold text-gray-900{% else %}text-gray-600 hover:bg-gray-50 hover:text-gray-900{% endif %}">
+          {{ t.title }}
+        </a>
+      </li>
+      {% endfor %}
+      <li class="pt-2"><a href="{% url 'help:whats_new' %}" class="block rounded-md px-2 py-1.5 font-medium text-brand-terracotta hover:bg-gray-50">What's New</a></li>
+    </ul>
+  </nav>
+</div>
+{% endblock %}
