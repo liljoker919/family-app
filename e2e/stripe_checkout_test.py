@@ -67,28 +67,18 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     # Stripe's own public Checkout page, addressed by label/placeholder
     # rather than guessed element IDs since Stripe owns and can change that
     # markup independently of this app.
-    # The app passes the account email to Checkout, so Stripe usually shows
-    # it pre-filled and locked; only type it if the field is editable.
-    email = page.get_by_label("Email")
-    expect(email).to_be_visible(timeout=30000)
-    if email.is_editable():
-        email.fill("e2e_stripe_user@example.com")
-    # With more than one payment method enabled (Card, Klarna, Cash App,
-    # Bank...), the card fields only appear once "Card" is picked.
-    card_fields = page.get_by_placeholder("1234 1234 1234 1234")
-    if not card_fields.is_visible():
-        card_option = page.get_by_test_id("card-accordion-item-button")
-        if card_option.count():
-            card_option.click()
-        else:
-            page.get_by_role("radio", name="Card").first.check(force=True)
-    card_fields.fill("4242424242424242")
-    page.get_by_placeholder("MM / YY").fill("12/34")
-    page.get_by_placeholder("CVC").fill("123")
-    cardholder_name = page.get_by_label("Cardholder name")
-    if cardholder_name.count():
-        cardholder_name.fill("E2E Test")
-    page.get_by_test_id("hosted-payment-submit-button").click()
+    try:
+        _pay_with_test_card(page)
+    except Exception:
+        # Stripe owns this page and changes it; keep a copy of what it looked
+        # like so the fix doesn't have to be guessed (uploaded with the
+        # e2e-test-results artifact).
+        import pathlib  # noqa: PLC0415
+
+        out = pathlib.Path("test-results")
+        out.mkdir(exist_ok=True)
+        (out / "stripe-checkout-page.html").write_text(page.content(), encoding="utf-8")
+        raise
 
     # Back on the app — the Checkout session's success_url is onboarding_complete.
     page.wait_for_url(f"{live_server.url}/**", timeout=30000)
@@ -109,3 +99,32 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     # Previously Family-tier-gated modules (#308) are now reachable.
     page.goto(f"{live_server.url}/vehicles/")
     expect(page).to_have_title("Vehicles — Hey Famly")
+
+
+def _pay_with_test_card(page):
+    """Fill Stripe's hosted Checkout with the always-succeeds test card.
+
+    The email is left alone: the app passes the account's email to Checkout,
+    so Stripe shows it pre-filled and locked. With several payment methods
+    enabled (Card, Klarna, Cash App, Bank...) the card fields only appear
+    once "Card" is picked."""
+    expect(page.get_by_text("Payment method").first).to_be_visible(timeout=30000)
+    card_number = page.get_by_placeholder("1234 1234 1234 1234")
+    if not card_number.is_visible():
+        card_option = page.get_by_test_id("card-accordion-item-button")
+        if card_option.count():
+            card_option.click()
+        else:
+            page.get_by_text("Card", exact=True).first.click()
+    card_number.fill("4242424242424242")
+    page.get_by_placeholder("MM / YY").fill("12/34")
+    page.get_by_placeholder("CVC").fill("123")
+    cardholder_name = page.get_by_placeholder("Full name on card")
+    if not cardholder_name.count():
+        cardholder_name = page.get_by_label("Cardholder name")
+    if cardholder_name.count() and cardholder_name.first.is_visible():
+        cardholder_name.first.fill("E2E Test")
+    zip_code = page.get_by_placeholder("ZIP")
+    if zip_code.count() and zip_code.first.is_visible():
+        zip_code.first.fill("27601")
+    page.get_by_test_id("hosted-payment-submit-button").click()
