@@ -25,7 +25,7 @@
 {% block content %}
 
 <!-- Legend -->
-<div class="mb-4 flex items-center gap-6 text-xs text-gray-600">
+<div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-gray-600">
   <div class="flex items-center gap-2">
     <span class="h-2.5 w-2.5 rounded-full bg-blue-500"></span>
     Family Event
@@ -74,8 +74,12 @@
 
 <!-- Calendar mount point — data attributes carry Django-reversed URLs into JS -->
 <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+  <style>
+    /* #456 — keep the month title on one line next to the arrows on phones */
+    @media (max-width: 639px) { #calendar .fc-toolbar-title { font-size: 1.05rem; } #calendar .fc-toolbar { gap: .5rem; } }
+  </style>
   <div id="calendar"
-       class="p-4"
+       class="p-2 sm:p-4"
        data-url-events="{% url 'calendar_events:events_json' %}"
        data-filter-key="famly.calendar.hiddenMembers.{{ request.user.pk }}.{{ request.account.pk }}"
        data-url-event-create="{% url 'calendar_events:event_create' %}"
@@ -366,18 +370,21 @@
   }
 
   /* ── FullCalendar ─────────────────────────────────────────────────────── */
+  // #456 — on a phone the month grid is too cramped to read: start on the
+  // List view and move the Month/Week/List switcher under the calendar.
+  const isPhone = window.matchMedia('(max-width: 639px)').matches;
+
   const calendar = new FullCalendar.Calendar(calEl, {
-    initialView: 'dayGridMonth',
+    initialView: isPhone ? 'listMonth' : 'dayGridMonth',
     height: 'auto',
     firstDay: 0,
     nowIndicator: true,
     dayMaxEvents: 4,
 
-    headerToolbar: {
-      left:   'prev,next today',
-      center: 'title',
-      right:  'dayGridMonth,timeGridWeek,listMonth',
-    },
+    headerToolbar: isPhone
+      ? { left: 'prev,next', center: 'title', right: 'today' }
+      : { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listMonth' },
+    footerToolbar: isPhone ? { center: 'dayGridMonth,timeGridWeek,listMonth' } : false,
     buttonText: {
       today: 'Today',
       month: 'Month',

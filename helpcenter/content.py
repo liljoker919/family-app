@@ -81,9 +81,13 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(11, date(2026, 12, 10), "Works on your phone",
+             "Hey Famly now fits a phone screen. Tap the ☰ button at the top left to open the menu. On a phone the "
+             "calendar opens on its List view, and the Month, Week and List buttons sit under the calendar.",
+             "dashboard", "phone"),
     WhatsNew(10, date(2026, 12, 10), "More than one list",
-             "Lists isn't just for groceries anymore. Make as many lists as you like, such as Costco, a packing "
-             "list or weekend errands. Grocery lists still sort by aisle; checklists let you tick things off and "
+             "Lists isn't just for groceries anymore. Make more lists, such as Costco, a packing "
+             "list or weekend errands (up to 3 on the Free plan, as many as you like on Family). Grocery lists still sort by aisle; checklists let you tick things off and "
              "untick them all to reuse the list next trip. When you add a recipe's ingredients or use quick-add on "
              "the dashboard, pick which list they go on.",
              "shopping", "lists"),

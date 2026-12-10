@@ -67,8 +67,22 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     # Stripe's own public Checkout page, addressed by label/placeholder
     # rather than guessed element IDs since Stripe owns and can change that
     # markup independently of this app.
-    page.get_by_label("Email").fill("e2e_stripe_user@example.com")
-    page.get_by_placeholder("1234 1234 1234 1234").fill("4242424242424242")
+    # The app passes the account email to Checkout, so Stripe usually shows
+    # it pre-filled and locked; only type it if the field is editable.
+    email = page.get_by_label("Email")
+    expect(email).to_be_visible(timeout=30000)
+    if email.is_editable():
+        email.fill("e2e_stripe_user@example.com")
+    # With more than one payment method enabled (Card, Klarna, Cash App,
+    # Bank...), the card fields only appear once "Card" is picked.
+    card_fields = page.get_by_placeholder("1234 1234 1234 1234")
+    if not card_fields.is_visible():
+        card_option = page.get_by_test_id("card-accordion-item-button")
+        if card_option.count():
+            card_option.click()
+        else:
+            page.get_by_role("radio", name="Card").first.check(force=True)
+    card_fields.fill("4242424242424242")
     page.get_by_placeholder("MM / YY").fill("12/34")
     page.get_by_placeholder("CVC").fill("123")
     cardholder_name = page.get_by_label("Cardholder name")
