@@ -160,5 +160,10 @@ def _pay_with_test_card(page):
         found = _maybe_in_any_frame(page, make)
         if found is not None:
             found.fill(value)
+    # Stripe Link's "Save my information" comes pre-ticked and then demands
+    # a mobile number; a test card checkout doesn't want either.
+    save_info = _maybe_in_any_frame(page, lambda f: f.get_by_label("Save my information for faster checkout"))
+    if save_info is not None and save_info.is_checked():
+        save_info.uncheck(force=True)
     submit = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("hosted-payment-submit-button"))
     (submit or _in_any_frame(page, lambda f: f.get_by_role("button", name="Subscribe", exact=True))).click()
