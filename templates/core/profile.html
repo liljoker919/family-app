@@ -96,7 +96,7 @@
     </form>
     {% else %}
     <p class="text-sm text-gray-600 mb-4">
-      {{ request.account.name }} is on the <strong>Free</strong> plan (Tasks + Shopping List, up to 2 members).
+      {{ request.account.name }} is on the <strong>Free</strong> plan (Tasks, up to 3 lists and 2 members).
       Upgrade to Family to unlock vehicles, home maintenance, calendar sync, recipes, and vacations.
     </p>
     <form method="post" action="{% url 'core:upgrade_start' %}">

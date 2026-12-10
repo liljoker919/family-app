@@ -427,3 +427,68 @@ class GroceriesBackfillMigrationTest(TransactionTestCase):
         self.assertEqual(set(ShoppingItem.objects.filter(pk__in=[milk.pk, eggs.pk]).values_list("shopping_list_id", flat=True)), {list_a.pk})
         self.assertEqual(ShoppingItem.objects.get(pk=bread.pk).shopping_list.account_id, a2.id)
         self.assertNotEqual(ShoppingItem.objects.get(pk=bread.pk).shopping_list_id, list_a.pk)
+
+
+class FreeListCapTest(TestCase):
+    """#446 — Free families get 3 lists (Groceries included); Family is unlimited."""
+
+    def setUp(self):
+        from shopping.models import FREE_LIST_LIMIT, ShoppingList  # noqa: PLC0415
+
+        self.ShoppingList = ShoppingList
+        self.limit = FREE_LIST_LIMIT
+        self.user, self.account = _shop_family("capper")
+        self.client.login(username="capper", password="pass")
+        ShoppingList.default_for(self.account)
+
+    def _create(self, name):
+        return self.client.post(reverse("shopping:list_create"), {"name": name, "kind": "checklist", "color": "#64748B"})
+
+    def test_limit_is_three(self):
+        self.assertEqual(self.limit, 3)
+
+    def test_free_family_stops_at_the_cap(self):
+        self._create("Packing")
+        self._create("Costco")
+        self.assertEqual(self.ShoppingList.objects.filter(account=self.account).count(), 3)
+
+        page = self.client.get(reverse("shopping:list"))
+        self.assertContains(page, 'data-testid="list-limit"')
+        self.assertNotContains(page, "+ New List")
+
+        response = self._create("One too many")
+        self.assertRedirects(response, reverse("core:upgrade_required"), fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(reverse("shopping:list_create")), reverse("core:upgrade_required"),
+                             fetch_redirect_response=False)
+        self.assertFalse(self.ShoppingList.objects.filter(name="One too many").exists())
+
+    def test_deleting_a_list_makes_room(self):
+        self._create("Packing")
+        costco = self.ShoppingList.objects.create(account=self.account, name="Costco")
+        self.client.post(reverse("shopping:list_delete", args=[costco.pk]))
+        self._create("Hardware store")
+        self.assertTrue(self.ShoppingList.objects.filter(name="Hardware store").exists())
+
+    def test_family_plan_has_no_cap(self):
+        self.account.tier = self.account.TIER_FAMILY
+        self.account.save()
+        for n in range(5):
+            self._create(f"List {n}")
+        self.assertEqual(self.ShoppingList.objects.filter(account=self.account).count(), 6)
+        self.assertContains(self.client.get(reverse("shopping:list")), "+ New List")
+
+    def test_lists_over_the_cap_are_kept_after_downgrade(self):
+        for n in range(4):
+            self.ShoppingList.objects.create(account=self.account, name=f"Old {n}")
+        page = self.client.get(reverse("shopping:list"))
+        self.assertEqual(page.status_code, 200)
+        for n in range(4):
+            self.assertContains(page, f"Old {n}")
+        self.assertRedirects(self._create("New"), reverse("core:upgrade_required"), fetch_redirect_response=False)
+
+    def test_items_still_go_on_existing_lists_at_the_cap(self):
+        self._create("Packing")
+        self._create("Costco")
+        packing = self.ShoppingList.objects.get(name="Packing")
+        self.client.post(reverse("shopping:item_create"), {"shopping_list": packing.pk, "name": "Towels"})
+        self.assertTrue(ShoppingItem.objects.filter(name="Towels", shopping_list=packing).exists())

@@ -29,8 +29,9 @@ def _send_subscription_activated_email(account):
             message=(
                 f"Hi {account.owner.first_name or account.owner.username},\n\n"
                 f"Your {account.name} account is now on the Family plan ($4.99/mo) — "
-                "vehicles, home maintenance, calendar sync, recipes, and vacations "
-                "are all unlocked, with unlimited family members.\n\n"
+                "the family calendar, school, cookbook & meal plan, vehicles, home "
+                "maintenance, and vacations are all unlocked, with unlimited lists "
+                "and family members.\n\n"
                 "You can view invoices or manage your subscription anytime from "
                 "your Profile page.\n\n"
                 "— Hey Famly"
@@ -51,9 +52,9 @@ def _send_subscription_canceled_email(account):
             message=(
                 f"Hi {account.owner.first_name or account.owner.username},\n\n"
                 f"Your {account.name} account's Family plan subscription has ended, "
-                "and the account is now back on the Free plan. Vehicles, home "
-                "maintenance, calendar sync, recipes, and vacations are no longer "
-                "accessible, but Tasks and the Shopping List still are.\n\n"
+                "and the account is now back on the Free plan. The calendar, school, "
+                "cookbook & meal plan, vehicles, home maintenance, and vacations are "
+                "no longer accessible, but your tasks and lists still are.\n\n"
                 "You can resubscribe anytime from your Profile page.\n\n"
                 "— Hey Famly"
             ),
