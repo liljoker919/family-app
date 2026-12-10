@@ -1,6 +1,20 @@
-<li class="flex items-center gap-3 px-4 py-3">
+<li class="flex items-center gap-3 px-4 py-3" data-testid="list-item" data-checked="{{ item.checked|yesno:'true,false' }}">
+  {% if current and not current.is_grocery %}
+  <form method="post" action="{% url 'shopping:item_toggle' item.pk %}"
+        hx-post="{% url 'shopping:item_toggle' item.pk %}"
+        hx-target="closest li"
+        hx-swap="outerHTML"
+        class="shrink-0">
+    {% csrf_token %}
+    <button type="submit" role="checkbox" aria-checked="{{ item.checked|yesno:'true,false' }}" aria-label="{% if item.checked %}Uncheck{% else %}Check{% endif %} {{ item.name }}"
+            class="flex h-5 w-5 items-center justify-center rounded border-2 transition-colors
+                   {% if item.checked %}border-green-500 bg-green-500 text-white{% else %}border-gray-300 hover:border-green-500{% endif %}">
+      {% if item.checked %}<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>{% endif %}
+    </button>
+  </form>
+  {% endif %}
   <div class="flex-1 min-w-0">
-    <span class="text-sm text-gray-800">{{ item }}</span>
+    <span class="text-sm {% if item.checked %}text-gray-400 line-through{% else %}text-gray-800{% endif %}">{{ item }}</span>
     {% if item.source_recipe %}
     <span class="ml-2 text-xs text-gray-400">from {{ item.source_recipe.title }}</span>
     {% endif %}

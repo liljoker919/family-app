@@ -5,8 +5,9 @@
 
 {% block header_actions %}
 <div class="flex items-center gap-3">
-  <form method="post" action="{% url 'shopping:add_recipe' recipe.pk %}">
+  <form method="post" action="{% url 'shopping:add_recipe' recipe.pk %}" class="flex items-center gap-2">
     {% csrf_token %}
+    {% include "shopping/_list_picker.html" with selected_list=default_shopping_list %}
     <button type="submit"
             class="inline-flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-100 transition-colors">
       <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">

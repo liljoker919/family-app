@@ -28,6 +28,62 @@ def _guess_category(name: str) -> str:
     return "PANTRY"
 
 
+class ShoppingList(models.Model):
+    """#431 — a named list. Grocery lists group items by aisle (with the
+    keyword auto-categorizer); checklists are plain tick-box lists for
+    packing, errands or to-dos, and can be unticked to reuse."""
+
+    KIND_GROCERY = "grocery"
+    KIND_CHECKLIST = "checklist"
+    KIND_CHOICES = [
+        (KIND_GROCERY, "Grocery list (sorted by aisle)"),
+        (KIND_CHECKLIST, "Checklist (tick items off)"),
+    ]
+    DEFAULT_NAME = "Groceries"
+
+    account = models.ForeignKey("core.FamilyAccount", on_delete=models.CASCADE, related_name="shopping_lists")
+    name = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=KIND_GROCERY)
+    color = models.CharField(max_length=7, blank=True)
+    emoji = models.CharField(max_length=8, blank=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_grocery(self):
+        return self.kind == self.KIND_GROCERY
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.sort_order and self.account_id:
+            last = (
+                ShoppingList.objects.filter(account_id=self.account_id)
+                .order_by("-sort_order").values_list("sort_order", flat=True).first()
+            )
+            self.sort_order = (last or 0) + 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def default_for(cls, account):
+        """Where items go when no list is picked: the family's first grocery
+        list, created as "Groceries" if they have none."""
+        found = cls.objects.filter(account=account, kind=cls.KIND_GROCERY).first()
+        if found is None:
+            found = cls.objects.create(account=account, name=cls.DEFAULT_NAME, kind=cls.KIND_GROCERY)
+        return found
+
+    @classmethod
+    def for_account(cls, account):
+        """All of a family's lists, making sure the default one exists."""
+        cls.default_for(account)
+        return cls.objects.filter(account=account)
+
+
 class ShoppingItem(models.Model):
     account = models.ForeignKey(
         "core.FamilyAccount",
@@ -57,9 +113,22 @@ class ShoppingItem(models.Model):
         related_name="shopping_items",
     )
     added_at = models.DateTimeField(auto_now_add=True)
+    # #431 — nullable only until every row is backfilled (expand/contract);
+    # new items always get a list.
+    shopping_list = models.ForeignKey(
+        ShoppingList, null=True, blank=True, on_delete=models.CASCADE, related_name="items",
+    )
+    checked = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["category", "name"]
+
+    def save(self, *args, **kwargs):
+        # Anything created without a list (admin, older code paths) lands on
+        # the family's default list rather than being invisible.
+        if self.shopping_list_id is None and self.account_id:
+            self.shopping_list = ShoppingList.default_for(self.account)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         parts = []

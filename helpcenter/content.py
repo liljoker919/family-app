@@ -35,7 +35,7 @@ TOPICS = [
           FAMILY, views=("calendar_events:feed_settings",)),
     Topic("tasks", "Tasks", "A shared to-do board with priorities, due dates, assignees, comments and repeating chores.",
           FREE, namespaces=("tasks",)),
-    Topic("shopping", "Shopping List", "One grocery list the whole family can add to, grouped by aisle.",
+    Topic("shopping", "Lists", "Shared grocery lists sorted by aisle, plus checklists for packing, errands and to-dos.",
           FREE, namespaces=("shopping",)),
     Topic("cookbook", "Cookbook & Meal Plan", "Save family recipes, plan the week's meals, and send ingredients to the shopping list.",
           FAMILY, namespaces=("cookbook",)),
@@ -70,6 +70,7 @@ def topic_for_view(namespace, url_name):
 
 @dataclass(frozen=True)
 class WhatsNew:
+    id: int  # stable and increasing; never reuse or renumber (seen-tracking keys off it)
     date: date
     title: str
     body: str
@@ -78,41 +79,47 @@ class WhatsNew:
     tags: tuple = field(default=())
 
 
-# Newest first.
+# Newest first. New entries get the next id.
 WHATS_NEW = [
-    WhatsNew(date(2026, 12, 9), "Help Center and What's New",
+    WhatsNew(10, date(2026, 12, 10), "More than one list",
+             "Lists isn't just for groceries anymore. Make as many lists as you like, such as Costco, a packing "
+             "list or weekend errands. Grocery lists still sort by aisle; checklists let you tick things off and "
+             "untick them all to reuse the list next trip. When you add a recipe's ingredients or use quick-add on "
+             "the dashboard, pick which list they go on.",
+             "shopping", "lists"),
+    WhatsNew(9, date(2026, 12, 9), "Help Center and What's New",
              "Every page now has a ? next to its title that opens help for that page, and this list shows what's "
              "changed. A dot on Help in the sidebar means there's something new you haven't seen.",
              "dashboard"),
-    WhatsNew(date(2026, 12, 9), "Calendar colors and filters by person",
+    WhatsNew(8, date(2026, 12, 9), "Calendar colors and filters by person",
              "Pick who's going when you add an event, and it shows in that person's color. Use the chips above the "
              "calendar to hide or show each person's events. Hey Famly remembers your choice.",
              "calendar", "members"),
-    WhatsNew(date(2026, 12, 9), "Repeating tasks",
+    WhatsNew(7, date(2026, 12, 9), "Repeating tasks",
              "Set a task to repeat daily, weekly, monthly or yearly. When you mark it Done, the next one appears in "
              "To Do with the same person assigned. Tasks can now be assigned to kids without a login.",
              "tasks", "repeating"),
-    WhatsNew(date(2026, 12, 9), "Repeating events",
+    WhatsNew(6, date(2026, 12, 9), "Repeating events",
              "Events can repeat daily, weekly (on the days you pick), monthly or yearly, and stop on a date or after "
              "a number of times. When you edit or delete one, choose this event, this and following, or all events.",
              "calendar", "repeating"),
-    WhatsNew(date(2026, 12, 9), "The Family page",
+    WhatsNew(5, date(2026, 12, 9), "The Family page",
              "Add everyone in your household, including kids and anyone without a login, and give each person a "
              "color and emoji. Those colors are used across the calendar and tasks.",
              "family"),
-    WhatsNew(date(2026, 12, 9), "iCloud and Yahoo calendars",
+    WhatsNew(4, date(2026, 12, 9), "iCloud and Yahoo calendars",
              "Calendar Sync now works with iCloud (Apple Calendar) and Yahoo, alongside Google and Outlook. You can "
              "also say whose calendar each feed is so it uses their color.",
              "calendar-sync"),
-    WhatsNew(date(2026, 11, 23), "Better trip reservations",
+    WhatsNew(3, date(2026, 11, 23), "Better trip reservations",
              "Reservations now ask for the details that fit: flight number and airports for flights, address and "
              "host for rentals, pickup and drop-off for rental cars.",
              "vacations", "reservations"),
-    WhatsNew(date(2026, 9, 27), "Kid logins and My Agenda",
+    WhatsNew(2, date(2026, 9, 27), "Kid logins and My Agenda",
              "Give a kid their own login from their School page. They get a simple agenda of their week where they "
              "can add and tick off their own assignments, and they can view the family calendar.",
              "school", "kid-logins"),
-    WhatsNew(date(2026, 9, 27), "Profile photos",
+    WhatsNew(1, date(2026, 9, 27), "Profile photos",
              "Upload a photo on your Profile page.",
              "account"),
 ]
@@ -120,3 +127,15 @@ WHATS_NEW = [
 
 def latest_update_date():
     return WHATS_NEW[0].date if WHATS_NEW else None
+
+
+def latest_update_id():
+    return WHATS_NEW[0].id if WHATS_NEW else 0
+
+
+def is_unseen(update, seen_id, joined):
+    """New to this user: past the last entry they opened, or, if they've
+    never opened What's New, shipped after they joined."""
+    if seen_id is not None:
+        return update.id > seen_id
+    return update.date > joined

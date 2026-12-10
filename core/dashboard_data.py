@@ -134,10 +134,18 @@ def _priority_tasks(account, limit=5):
     return tasks[:limit]
 
 
-def _shopping_items(account, limit=5):
-    from shopping.models import ShoppingItem  # noqa: PLC0415
+def _shopping_items(account, shopping_list=None, limit=5):
+    """Context for the dashboard's list widget: a few unchecked items from
+    `shopping_list` (default: the Groceries list), plus every list for the
+    quick-add picker (#431)."""
+    from shopping.models import ShoppingList  # noqa: PLC0415
 
-    return list(ShoppingItem.objects.filter(account=account).order_by("category", "name")[:limit])
+    if not account:
+        return {"shopping_items": [], "shopping_lists": [], "shopping_list": None}
+    lists = list(ShoppingList.for_account(account))
+    current = shopping_list or ShoppingList.default_for(account)
+    items = current.items.filter(checked=False).order_by("category", "name")[:limit]
+    return {"shopping_items": list(items), "shopping_lists": lists, "shopping_list": current}
 
 
 def _vehicle_health(account):
@@ -199,7 +207,7 @@ def build_dashboard_context(request):
         "dinner_is_planned": dinner_is_planned,
         "priority_tasks": _priority_tasks(account),
         "due_soon_assignments": _due_soon_assignments(account),
-        "shopping_items": _shopping_items(account),
+        **_shopping_items(account),
         "vehicles": _vehicle_health(account),
         "property_count": account.properties.count(),
         "next_maintenance": _next_maintenance(account),

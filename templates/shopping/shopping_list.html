@@ -1,34 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Shopping List — Hey Famly{% endblock %}
-{% block page_title %}Shopping List{% endblock %}
+{% block title %}{{ current.name|default:"Lists" }} — Hey Famly{% endblock %}
+{% block page_title %}Lists{% endblock %}
 
 {% block header_actions %}
-<a href="{% url 'shopping:item_create' %}"
-   class="inline-flex items-center gap-2 rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover transition-colors">
-  + Add Item
-</a>
+<div class="flex items-center gap-2">
+  <a href="{% url 'shopping:list_create' %}"
+     class="inline-flex items-center gap-2 rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors">
+    + New List
+  </a>
+  {% if current %}
+  <a href="{% url 'shopping:item_create' %}?list={{ current.pk }}"
+     class="inline-flex items-center gap-2 rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover transition-colors">
+    + Add Item
+  </a>
+  {% endif %}
+</div>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-2xl space-y-6">
+{% if current %}
+<div class="max-w-2xl space-y-5">
+
+  <!-- List tabs (#431) -->
+  <nav class="flex flex-wrap gap-2" aria-label="Lists" data-testid="list-tabs">
+    {% for sl in lists %}
+    <a href="{% url 'shopping:list_detail' sl.pk %}"
+       {% if sl.pk == current.pk %}aria-current="page"{% endif %}
+       class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors
+              {% if sl.pk == current.pk %}border-transparent bg-gray-900 text-white{% else %}border-gray-300 bg-white text-gray-700 hover:bg-gray-50{% endif %}">
+      {% if sl.color %}<span class="inline-block h-2.5 w-2.5 rounded-full" style="background-color: {{ sl.color }}"></span>{% endif %}
+      {% if sl.emoji %}{{ sl.emoji }} {% endif %}{{ sl.name }}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <!-- Current list toolbar -->
+  <div class="flex flex-wrap items-center gap-3 text-sm">
+    <span class="text-gray-500">{% if current.is_grocery %}Grocery list · sorted by aisle{% else %}Checklist{% endif %}</span>
+    <div class="ml-auto flex items-center gap-3">
+      {% if lists|length > 1 %}
+      <form method="post" action="{% url 'shopping:list_move' current.pk 'left' %}" class="inline">{% csrf_token %}
+        <button type="submit" class="text-gray-400 hover:text-gray-700" aria-label="Move list left" title="Move left">←</button>
+      </form>
+      <form method="post" action="{% url 'shopping:list_move' current.pk 'right' %}" class="inline">{% csrf_token %}
+        <button type="submit" class="text-gray-400 hover:text-gray-700" aria-label="Move list right" title="Move right">→</button>
+      </form>
+      {% endif %}
+      <a href="{% url 'shopping:list_update' current.pk %}" class="font-medium text-brand-terracotta hover:text-brand-terracotta-hover">Rename / edit</a>
+      <a href="{% url 'shopping:list_delete' current.pk %}" class="font-medium text-red-400 hover:text-red-600">Delete list</a>
+    </div>
+  </div>
 
   {% if not items %}
   <!-- Empty state -->
   <div class="rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center">
-    <svg class="mx-auto h-12 w-12 text-gray-300" fill="none" viewBox="0 0 24 24" stroke-width="1" stroke="currentColor">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
-    </svg>
-    <p class="mt-4 text-sm font-medium text-gray-500">Your list is empty.</p>
-    <p class="mt-1 text-xs text-gray-400">Add items manually or use "Add to Shopping List" on any recipe.</p>
-    <a href="{% url 'shopping:item_create' %}"
+    <p class="text-sm font-medium text-gray-500">{{ current.name }} is empty.</p>
+    <p class="mt-1 text-xs text-gray-400">
+      {% if current.is_grocery %}Add items here, or use "Add to Shopping List" on any recipe.{% else %}Add the things you need to remember.{% endif %}
+    </p>
+    <a href="{% url 'shopping:item_create' %}?list={{ current.pk }}"
        class="mt-4 inline-flex items-center rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover transition-colors">
       + Add Item
     </a>
   </div>
 
-  {% else %}
-
-  <!-- Items grouped by category -->
+  {% elif current.is_grocery %}
+  <!-- Grocery list: grouped by aisle -->
   {% regroup items by get_category_display as category_groups %}
   {% for group in category_groups %}
   <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
@@ -44,6 +81,28 @@
   </div>
   {% endfor %}
 
+  {% else %}
+  <!-- Checklist: tick items off; unticked first -->
+  <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+    <ul class="divide-y divide-gray-100" data-testid="checklist">
+      {% for item in items %}
+        {% include "shopping/_item_row.html" %}
+      {% endfor %}
+    </ul>
+  </div>
+  {% if checked_count %}
+  <div class="flex flex-wrap gap-3">
+    <form method="post" action="{% url 'shopping:list_reset' current.pk %}">{% csrf_token %}
+      <input type="hidden" name="action" value="uncheck">
+      <button type="submit" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Uncheck all</button>
+    </form>
+    <form method="post" action="{% url 'shopping:list_reset' current.pk %}">{% csrf_token %}
+      <input type="hidden" name="action" value="remove_checked">
+      <button type="submit" class="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Remove checked ({{ checked_count }})</button>
+    </form>
+  </div>
+  {% endif %}
   {% endif %}
 </div>
+{% endif %}
 {% endblock %}

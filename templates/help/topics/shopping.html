@@ -1,12 +1,36 @@
-<h2 id="overview">One shared list</h2>
-<p>Everyone in the family adds to the same shopping list. Items are grouped by aisle: Produce, Meat &amp; Seafood, Dairy &amp; Eggs, Bakery, Frozen, Pantry, Household and Other.</p>
+<h2 id="lists">Your lists</h2>
+<p>Lists holds as many lists as your family needs. Everyone in the family sees and adds to the same lists.
+  The tabs at the top switch between them.</p>
+<ul>
+  <li><strong>Grocery lists</strong> sort items by aisle: Produce, Meat &amp; Seafood, Dairy &amp; Eggs, Bakery, Frozen, Pantry, Household and Other.
+    Every family starts with one called <strong>Groceries</strong>.</li>
+  <li><strong>Checklists</strong> are plain tick-box lists for packing, errands, chores or anything else you need to remember.</li>
+</ul>
+
+<h2 id="new-list">Making a new list</h2>
+<ol>
+  <li>Click <strong>New List</strong>.</li>
+  <li>Give it a name, like Costco or Beach trip packing, and choose <strong>Grocery list</strong> or <strong>Checklist</strong>.</li>
+  <li>Optionally pick an emoji and a color for its tab.</li>
+</ol>
+<p>Use <strong>Rename / edit</strong> to change a list. The ← → arrows change its place in the tabs.
+  <strong>Delete list</strong> removes the list and everything on it.</p>
 
 <h2 id="adding">Adding items</h2>
 <ul>
-  <li>Use <strong>Add Item</strong> to set a quantity, unit and aisle.</li>
-  <li>Or type into the quick-add box on the list or the dashboard and press Enter.</li>
-  <li>From any recipe in the <a href="{% url 'help:topic' 'cookbook' %}">Cookbook</a>, click <strong>Add to Shopping List</strong> to add all its ingredients at once. Those items note which recipe they came from.</li>
+  <li>On a list, click <strong>Add Item</strong>. On grocery lists, leave Aisle as <em>Automatic</em> and Hey Famly will guess it from the name.</li>
+  <li>On the dashboard, type in the list box and press Enter. If you have more than one list, use the menu next to the box to choose which list it goes on.</li>
+  <li>From any recipe in the <a href="{% url 'help:topic' 'cookbook' %}">Cookbook</a>, click <strong>Add to Shopping List</strong> to add all its ingredients at once.
+    Pick the list from the menu beside the button. Ingredients already on that list are skipped.</li>
+</ul>
+
+<h2 id="checklists">Using a checklist</h2>
+<p>Tap the box next to an item to tick it off. Ticked items are crossed out and sorted to the bottom of the list.</p>
+<ul>
+  <li><strong>Uncheck all</strong> clears every tick so you can reuse the list, for example the same packing list every trip.</li>
+  <li><strong>Remove checked</strong> deletes the ticked items.</li>
 </ul>
 
 <h2 id="shopping">At the store</h2>
-<p>Delete items as you put them in the cart, and the list stays current for everyone.</p>
+<p>On a grocery list, delete items as you put them in the cart, and the list stays current for everyone.
+  On the dashboard, <strong>Got it</strong> does the same.</p>

@@ -179,7 +179,10 @@ class UserProfile(models.Model):
     # #459 — the newest What's New entry this user has opened; the sidebar
     # shows a dot while a newer entry exists. Null = never opened (falls
     # back to the date they joined, so new users don't see old news).
-    whats_new_seen_at = models.DateField(null=True, blank=True)
+    whats_new_seen_at = models.DateField(null=True, blank=True)  # superseded by whats_new_seen_id; drop later
+    # The id of the newest WhatsNew entry this user has opened. Ids, not
+    # dates, so two updates shipped on the same day both get noticed.
+    whats_new_seen_id = models.PositiveIntegerField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.user}'s profile"
