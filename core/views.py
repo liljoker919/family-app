@@ -230,7 +230,7 @@ class SendInviteView(LoginRequiredMixin, View):
             messages.error(request, "No active family account found.")
             return redirect(redirect_to)
 
-        if account.tier == FamilyAccount.TIER_FREE:
+        if not account.has_family_access:
             member_count = FamilyMembership.objects.filter(account=account).count()
             pending_count = _pending_invites_for(account).count()
             if member_count + pending_count >= 2:

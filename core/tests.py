@@ -1317,6 +1317,76 @@ class EmailVerificationTestCase(TestCase):
         self.assertEqual(mail.outbox[0].to, ["verify@example.com"])
 
 
+class CompedAccountTestCase(TestCase):
+    """#389 — comped accounts get Family access without counting as paying."""
+
+    def setUp(self):
+        from core.models import FamilyAccount, FamilyMembership  # noqa: PLC0415
+
+        self.user = User.objects.create_user(username="comp_user", password="pass")
+        self.account = FamilyAccount.objects.create(
+            name="Beta Family", slug="beta-family", owner=self.user,
+            comped=True, comp_note="beta feedback family",
+        )
+        FamilyMembership.objects.create(account=self.account, user=self.user, role="owner")
+        self.client.login(username="comp_user", password="pass")
+
+    def test_access_flags(self):
+        from core.models import FamilyAccount  # noqa: PLC0415
+
+        self.assertEqual(self.account.tier, FamilyAccount.TIER_FREE)
+        self.assertTrue(self.account.has_family_access)
+        self.assertFalse(self.account.is_paying)
+        paid = FamilyAccount(tier=FamilyAccount.TIER_FAMILY)
+        self.assertTrue(paid.has_family_access)
+        self.assertTrue(paid.is_paying)
+        self.assertFalse(FamilyAccount().has_family_access)
+
+    def test_comped_account_reaches_family_modules(self):
+        for url in ["/vehicles/", "/property/", "/calendar/", "/vacations/", "/cookbook/",
+                    "/calendar/settings/", "/school/students/", "/calendar/events.json"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_comped_account_has_no_list_cap(self):
+        from shopping.models import FREE_LIST_LIMIT, ShoppingList  # noqa: PLC0415
+
+        for n in range(FREE_LIST_LIMIT + 1):
+            ShoppingList.objects.create(account=self.account, name=f"List {n}")
+        self.assertTrue(ShoppingList.can_add(self.account))
+
+    def test_comped_account_skips_member_cap(self):
+        from core.models import FamilyMembership  # noqa: PLC0415
+
+        FamilyMembership.objects.create(
+            account=self.account, user=User.objects.create_user(username="comp_spouse", password="pass"),
+        )
+        response = self.client.post("/invite/send/", {"email": "third@example.com"}, follow=True)
+        self.assertNotContains(response, "capped at 2 members")
+
+    def test_profile_says_complimentary_without_billing_buttons(self):
+        response = self.client.get("/profile/")
+        self.assertContains(response, 'data-testid="comped-plan"')
+        self.assertNotContains(response, "Upgrade to Family")
+        self.assertNotContains(response, "Manage Subscription")
+
+    def test_losing_comp_restores_the_paywall(self):
+        self.account.comped = False
+        self.account.save()
+        self.assertRedirects(self.client.get("/vehicles/"), "/upgrade/")
+
+    def test_admin_lists_and_filters_comped(self):
+        from core.admin import FamilyAccountAdmin  # noqa: PLC0415
+
+        self.assertIn("comped", FamilyAccountAdmin.list_display)
+        self.assertIn("comped", FamilyAccountAdmin.list_filter)
+        staff = User.objects.create_superuser(username="staffer", password="pass", email="s@example.com")
+        self.client.force_login(staff)
+        page = self.client.get(f"/admin/core/familyaccount/{self.account.pk}/change/")
+        self.assertContains(page, 'name="comped"')
+        self.assertContains(page, 'name="comp_note"')
+
+
 class UpgradeToFamilyViewTestCase(TestCase):
     """#388 fallout — before this, an account that picked Free at signup had
     no way to ever reach Family-plan checkout again: OnboardingPlanView

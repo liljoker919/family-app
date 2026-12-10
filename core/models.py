@@ -17,6 +17,20 @@ class FamilyAccount(models.Model):
     slug = models.SlugField(unique=True)
     is_active = models.BooleanField(default=True)
     tier = models.CharField(max_length=10, choices=TIER_CHOICES, default=TIER_FREE)
+    # #389 — full Family access without a subscription (beta families, the
+    # E2E test account). Kept apart from `tier` so it never looks like revenue:
+    # `tier` tracks what Stripe says, `comped` is a staff decision.
+    comped = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Give Family-plan access for free. Not counted as a paying account.",
+    )
+    comp_note = models.CharField(
+        max_length=255,
+        blank=True,
+        db_default="",
+        help_text="Why this account is comped, e.g. \"beta feedback family, via Facebook group\".",
+    )
     onboarding_complete = models.BooleanField(default=False)
     email_weekly_digest = models.BooleanField(
         default=True,
@@ -26,6 +40,16 @@ class FamilyAccount(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def has_family_access(self):
+        """Use this for every paywall check, never `tier` alone (#389)."""
+        return self.tier == self.TIER_FAMILY or self.comped
+
+    @property
+    def is_paying(self):
+        """A real Family subscriber (for revenue counts); comped accounts aren't."""
+        return self.tier == self.TIER_FAMILY
 
     @property
     def email(self):

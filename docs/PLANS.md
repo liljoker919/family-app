@@ -8,6 +8,11 @@ before it ships, and the PR template asks for it.
 - **Whole module is Family-only:** add `SubscriptionRequiredMixin` (from `core/mixins.py`)
   to every view, right after `LoginRequiredMixin`. Free accounts get redirected to the
   upgrade page (`core:upgrade_required`). Add a test for each gated view.
+- **Always check `account.has_family_access`, never `tier` on its own.** It's true for
+  paying Family accounts and for **comped** ones (#389). Staff comp an account in admin
+  (Family accounts → tick *Comped*, add a *Comp note*) for beta families or the E2E test
+  account. `tier` stays whatever Stripe says, so revenue reports should count
+  `account.is_paying` (or `tier == "family"`) and show comped accounts separately.
 - **Free with a cap:** check the cap where things get created. Redirect to the upgrade
   page with a message once the cap is hit. Anything made before the cap existed stays.
   Example: `ShoppingList.can_add()` and `FREE_LIST_LIMIT`.

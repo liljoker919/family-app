@@ -94,7 +94,7 @@ class ShoppingList(models.Model):
         just can't add more until they're under it again."""
         if not account:
             return False
-        if account.tier == account.TIER_FAMILY:
+        if account.has_family_access:
             return True
         return cls.objects.filter(account=account).count() < FREE_LIST_LIMIT
 

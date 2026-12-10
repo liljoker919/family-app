@@ -2,11 +2,9 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 
-from core.models import FamilyAccount
-
 
 class SubscriptionRequiredMixin:
-    """Gates a view to accounts on the Family tier, redirecting Free-tier
+    """Gates a view to accounts with Family access (paid or comped, #389), redirecting Free-tier
     (or account-less) users to the upgrade page instead of raising.
 
     Apply after LoginRequiredMixin so anonymous users still hit the login
@@ -16,7 +14,7 @@ class SubscriptionRequiredMixin:
 
     def dispatch(self, request, *args, **kwargs):
         account = request.account
-        if not account or account.tier != FamilyAccount.TIER_FAMILY:
+        if not account or not account.has_family_access:
             return redirect("core:upgrade_required")
         return super().dispatch(request, *args, **kwargs)
 
