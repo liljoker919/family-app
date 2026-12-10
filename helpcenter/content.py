@@ -1,0 +1,122 @@
+"""#459 — the Help Center's table of contents and the What's New log.
+
+Content lives in the repo, not the database: each topic's body is the
+template templates/help/topics/<slug>.html, so updating help is an ordinary
+PR. When a feature ships, add a WhatsNew entry at the top of WHATS_NEW and
+update the matching topic (the PR template has a checklist line for it).
+"""
+
+from dataclasses import dataclass, field
+from datetime import date
+
+FREE = "Free"
+FAMILY = "Family"
+
+
+@dataclass(frozen=True)
+class Topic:
+    slug: str
+    title: str
+    summary: str
+    plan: str
+    # Pages whose header "?" opens this topic: URL namespaces (every page in
+    # the app) and/or fully qualified "namespace:url_name" view names.
+    namespaces: tuple = ()
+    views: tuple = ()
+
+
+TOPICS = [
+    Topic("dashboard", "Dashboard", "Your family's day at a glance: what needs attention, what's coming up, and quick lists.",
+          FREE, views=("core:dashboard",)),
+    Topic("calendar", "Calendar", "One calendar for everyone: events, repeats, member colors and filters, plus tasks, trips and school.",
+          FAMILY, views=("calendar_events:calendar", "calendar_events:event_create", "calendar_events:event_update",
+                         "calendar_events:event_delete")),
+    Topic("calendar-sync", "Calendar Sync", "Show Google, Outlook, iCloud or Yahoo calendars inside Hey Famly.",
+          FAMILY, views=("calendar_events:feed_settings",)),
+    Topic("tasks", "Tasks", "A shared to-do board with priorities, due dates, assignees, comments and repeating chores.",
+          FREE, namespaces=("tasks",)),
+    Topic("shopping", "Shopping List", "One grocery list the whole family can add to, grouped by aisle.",
+          FREE, namespaces=("shopping",)),
+    Topic("cookbook", "Cookbook & Meal Plan", "Save family recipes, plan the week's meals, and send ingredients to the shopping list.",
+          FAMILY, namespaces=("cookbook",)),
+    Topic("vehicles", "Vehicles", "Keep each car's details, registration date and service history in one place.",
+          FAMILY, namespaces=("vehicles",)),
+    Topic("maintenance", "Home Maintenance", "Track home projects and recurring upkeep for each property, with costs and contractors.",
+          FAMILY, namespaces=("property",)),
+    Topic("vacations", "Vacations", "Plan trips with reservations, a day-by-day itinerary and a shared expense log.",
+          FAMILY, namespaces=("vacations",)),
+    Topic("school", "School", "Track each kid's classes and assignments, and give kids their own agenda login.",
+          FAMILY, namespaces=("school",)),
+    Topic("family", "Family & Invites", "Add everyone in the household, pick their colors, and invite adults to log in.",
+          FREE, views=("core:member_list", "core:member_create", "core:member_update", "core:member_delete",
+                       "core:invite_members")),
+    Topic("account", "Account & Plan", "Your profile, plan and billing, the weekly email, and exporting or deleting your data.",
+          FREE, views=("core:profile", "core:upgrade_required")),
+]
+
+_BY_SLUG = {t.slug: t for t in TOPICS}
+_BY_VIEW = {v: t for t in TOPICS for v in t.views}
+_BY_NAMESPACE = {ns: t for t in TOPICS for ns in t.namespaces}
+
+
+def get_topic(slug):
+    return _BY_SLUG.get(slug)
+
+
+def topic_for_view(namespace, url_name):
+    """The topic a page's "?" link should open, or None."""
+    return _BY_VIEW.get(f"{namespace}:{url_name}") or _BY_NAMESPACE.get(namespace)
+
+
+@dataclass(frozen=True)
+class WhatsNew:
+    date: date
+    title: str
+    body: str
+    topic: str  # Topic.slug the "Learn more" link opens
+    anchor: str = ""  # optional #section on that topic page
+    tags: tuple = field(default=())
+
+
+# Newest first.
+WHATS_NEW = [
+    WhatsNew(date(2026, 12, 9), "Help Center and What's New",
+             "Every page now has a ? next to its title that opens help for that page, and this list shows what's "
+             "changed. A dot on Help in the sidebar means there's something new you haven't seen.",
+             "dashboard"),
+    WhatsNew(date(2026, 12, 9), "Calendar colors and filters by person",
+             "Pick who's going when you add an event, and it shows in that person's color. Use the chips above the "
+             "calendar to hide or show each person's events. Hey Famly remembers your choice.",
+             "calendar", "members"),
+    WhatsNew(date(2026, 12, 9), "Repeating tasks",
+             "Set a task to repeat daily, weekly, monthly or yearly. When you mark it Done, the next one appears in "
+             "To Do with the same person assigned. Tasks can now be assigned to kids without a login.",
+             "tasks", "repeating"),
+    WhatsNew(date(2026, 12, 9), "Repeating events",
+             "Events can repeat daily, weekly (on the days you pick), monthly or yearly, and stop on a date or after "
+             "a number of times. When you edit or delete one, choose this event, this and following, or all events.",
+             "calendar", "repeating"),
+    WhatsNew(date(2026, 12, 9), "The Family page",
+             "Add everyone in your household, including kids and anyone without a login, and give each person a "
+             "color and emoji. Those colors are used across the calendar and tasks.",
+             "family"),
+    WhatsNew(date(2026, 12, 9), "iCloud and Yahoo calendars",
+             "Calendar Sync now works with iCloud (Apple Calendar) and Yahoo, alongside Google and Outlook. You can "
+             "also say whose calendar each feed is so it uses their color.",
+             "calendar-sync"),
+    WhatsNew(date(2026, 11, 23), "Better trip reservations",
+             "Reservations now ask for the details that fit: flight number and airports for flights, address and "
+             "host for rentals, pickup and drop-off for rental cars.",
+             "vacations", "reservations"),
+    WhatsNew(date(2026, 9, 27), "Kid logins and My Agenda",
+             "Give a kid their own login from their School page. They get a simple agenda of their week where they "
+             "can add and tick off their own assignments, and they can view the family calendar.",
+             "school", "kid-logins"),
+    WhatsNew(date(2026, 9, 27), "Profile photos",
+             "Upload a photo on your Profile page.",
+             "account"),
+]
+
+
+def latest_update_date():
+    return WHATS_NEW[0].date if WHATS_NEW else None

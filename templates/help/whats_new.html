@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}What's New — Hey Famly{% endblock %}
+{% block page_title %}What's New{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+  <a href="{% url 'help:index' %}" class="mb-4 inline-block text-sm text-gray-500 hover:text-brand-terracotta">← Help</a>
+  <ol class="space-y-4">
+    {% for update, is_new in updates %}
+    <li class="rounded-xl border {% if is_new %}border-brand-terracotta/40{% else %}border-gray-200{% endif %} bg-white p-5 shadow-sm" data-testid="whats-new-entry">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-medium text-gray-400">{{ update.date|date:"F j, Y" }}</span>
+        {% if is_new %}<span class="rounded-full bg-brand-terracotta px-2 py-0.5 text-[11px] font-semibold text-white">New</span>{% endif %}
+      </div>
+      <h2 class="mt-1 text-base font-semibold text-gray-900">{{ update.title }}</h2>
+      <p class="mt-1 text-sm text-gray-600">{{ update.body }}</p>
+      <a href="{% url 'help:topic' update.topic %}{% if update.anchor %}#{{ update.anchor }}{% endif %}"
+         class="mt-2 inline-block text-sm font-medium text-brand-terracotta hover:underline">Learn more →</a>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endblock %}
