@@ -4,7 +4,7 @@ import zipfile
 
 from cookbook.models import Ingredient, Recipe, RecipeStep
 from property.models import MaintenanceProject, Property
-from shopping.models import ShoppingItem
+from shopping.models import ShoppingItem, ShoppingList
 from tasks.models import FamilyTask, TaskComment
 from vacations.models import ItineraryItem, Reservation, Vacation, VacationExpense
 from vehicles.models import Vehicle, VehicleService
@@ -146,8 +146,15 @@ def build_export_zip(account):
         zf.writestr(
             "shopping_items.csv",
             _csv_bytes(
-                ["id", "name", "quantity", "unit", "category", "source_recipe_id", "added_at"],
+                ["id", "shopping_list_id", "name", "quantity", "unit", "category", "checked", "source_recipe_id", "added_at"],
                 ShoppingItem.objects.filter(account=account),
+            ),
+        )
+        zf.writestr(
+            "shopping_lists.csv",
+            _csv_bytes(
+                ["id", "name", "kind", "emoji", "color", "sort_order", "created_at"],
+                ShoppingList.objects.filter(account=account),
             ),
         )
 

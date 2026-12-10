@@ -4,7 +4,7 @@ from django.views.generic import TemplateView
 
 from core.models import FamilyAccount, UserProfile
 
-from .content import TOPICS, WHATS_NEW, get_topic, latest_update_date
+from .content import TOPICS, WHATS_NEW, get_topic, is_unseen, latest_update_id
 
 
 def _on_family_plan(request):
@@ -46,10 +46,10 @@ class WhatsNewView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         profile, _ = UserProfile.objects.get_or_create(user=self.request.user)
         # Mark the entries that were new to this user before recording the visit.
-        seen = profile.whats_new_seen_at or self.request.user.date_joined.date()
-        context["updates"] = [(u, u.date > seen) for u in WHATS_NEW]
-        latest = latest_update_date()
-        if latest and (profile.whats_new_seen_at is None or profile.whats_new_seen_at < latest):
-            profile.whats_new_seen_at = latest
-            profile.save(update_fields=["whats_new_seen_at"])
+        joined = self.request.user.date_joined.date()
+        context["updates"] = [(u, is_unseen(u, profile.whats_new_seen_id, joined)) for u in WHATS_NEW]
+        latest = latest_update_id()
+        if profile.whats_new_seen_id is None or profile.whats_new_seen_id < latest:
+            profile.whats_new_seen_id = latest
+            profile.save(update_fields=["whats_new_seen_id"])
         return context

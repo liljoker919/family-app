@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Delete Item — Shopping List — Hey Famly{% endblock %}
+{% block title %}Delete Item — Lists — Hey Famly{% endblock %}
 {% block page_title %}Delete Item{% endblock %}
 
 {% block content %}
 <div class="max-w-md">
   <div class="rounded-xl border border-red-100 bg-white p-6 shadow-sm">
-    <p class="text-sm text-gray-700">Remove <strong>{{ object }}</strong> from your shopping list?</p>
+    <p class="text-sm text-gray-700">Remove <strong>{{ object }}</strong> from {% if object.shopping_list %}{{ object.shopping_list }}{% else %}your list{% endif %}?</p>
     <form method="post" class="mt-5 flex gap-3">
       {% csrf_token %}
       <button type="submit"

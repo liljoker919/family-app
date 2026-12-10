@@ -4,13 +4,13 @@ from datetime import timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.template.loader import get_template
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils.html import escape
 
 from core.models import FamilyAccount, FamilyMembership, UserProfile
 
-from .content import TOPICS, WHATS_NEW, get_topic, latest_update_date, topic_for_view
+from .content import TOPICS, WHATS_NEW, get_topic, is_unseen, latest_update_id, topic_for_view
 
 User = get_user_model()
 
@@ -39,6 +39,8 @@ class HelpContentTestCase(TestCase):
     def test_whats_new_is_newest_first_and_links_resolve(self):
         dates = [u.date for u in WHATS_NEW]
         self.assertEqual(dates, sorted(dates, reverse=True))
+        ids = [u.id for u in WHATS_NEW]
+        self.assertEqual(ids, sorted(set(ids), reverse=True), "ids must be unique and increase newest-first")
         for update in WHATS_NEW:
             topic = get_topic(update.topic)
             self.assertIsNotNone(topic, update.title)
@@ -131,9 +133,10 @@ class WhatsNewSeenTestCase(TestCase):
 
         response = self.client.get(reverse("help:whats_new"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, ">New<", count=sum(1 for u in WHATS_NEW if u.date > (datetime.now(dt_timezone.utc) - timedelta(days=365)).date()))
+        joined = (datetime.now(dt_timezone.utc) - timedelta(days=365)).date()
+        self.assertContains(response, ">New<", count=sum(1 for u in WHATS_NEW if u.date > joined))
 
-        self.assertEqual(UserProfile.objects.get(user__username="oldtimer").whats_new_seen_at, latest_update_date())
+        self.assertEqual(UserProfile.objects.get(user__username="oldtimer").whats_new_seen_id, latest_update_id())
         self.assertNotContains(self.client.get("/tasks/"), 'data-testid="whats-new-dot"')
         self.assertNotContains(self.client.get(reverse("help:whats_new")), ">New<")
 
@@ -142,11 +145,20 @@ class WhatsNewSeenTestCase(TestCase):
         self.client.login(username="newbie", password="pass12345")
         self.assertNotContains(self.client.get("/tasks/"), 'data-testid="whats-new-dot"')
 
-    def test_dot_returns_when_a_newer_entry_ships(self):
+    def test_dot_returns_when_a_newer_entry_ships_even_same_day(self):
         user, _ = _family("returning")
-        UserProfile.objects.create(user=user, whats_new_seen_at=latest_update_date() - timedelta(days=1))
+        UserProfile.objects.create(user=user, whats_new_seen_id=latest_update_id() - 1)
         self.client.login(username="returning", password="pass12345")
         self.assertContains(self.client.get("/tasks/"), 'data-testid="whats-new-dot"')
+        response = self.client.get(reverse("help:whats_new"))
+        self.assertContains(response, ">New<", count=1)
+
+    def test_is_unseen_rules(self):
+        newest = WHATS_NEW[0]
+        self.assertTrue(is_unseen(newest, newest.id - 1, newest.date))
+        self.assertFalse(is_unseen(newest, newest.id, newest.date - timedelta(days=999)))
+        self.assertTrue(is_unseen(newest, None, newest.date - timedelta(days=1)))
+        self.assertFalse(is_unseen(newest, None, newest.date))
 
     def test_existing_profile_row_is_reused(self):
         user, _ = _family("hasprofile")
@@ -154,6 +166,34 @@ class WhatsNewSeenTestCase(TestCase):
         self.client.login(username="hasprofile", password="pass12345")
         self.client.get(reverse("help:whats_new"))
         self.assertEqual(UserProfile.objects.filter(user=user).count(), 1)
+
+
+class SeenIdCarryOverMigrationTest(TransactionTestCase):
+    """core.0012 — people who opened What's New before ids existed keep
+    their "seen" state for entries 1-9, and still get the badge for #10."""
+
+    before = [("core", "0011_userprofile_whats_new_seen_at")]
+
+    def test_carry_over(self):
+        from datetime import date  # noqa: PLC0415
+
+        from django.db import connection  # noqa: PLC0415
+        from django.db.migrations.executor import MigrationExecutor  # noqa: PLC0415
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        old = executor.loader.project_state(self.before).apps
+        OldUser = old.get_model("auth", "User")
+        OldProfile = old.get_model("core", "UserProfile")
+        visited = OldProfile.objects.create(user=OldUser.objects.create(username="visited"), whats_new_seen_at=date(2026, 12, 9))
+        never = OldProfile.objects.create(user=OldUser.objects.create(username="never"))
+
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+        self.assertEqual(UserProfile.objects.get(pk=visited.pk).whats_new_seen_id, 9)
+        self.assertIsNone(UserProfile.objects.get(pk=never.pk).whats_new_seen_id)
 
 
 class StudentHelpTestCase(TestCase):

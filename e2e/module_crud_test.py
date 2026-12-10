@@ -172,14 +172,15 @@ def test_shopping_item_add_delete_and_recipe_ingredients_integration(live_server
     page.fill("#id_quantity", "2")
     _submit(page)
 
-    page.wait_for_url(f"{live_server.url}/shopping/")
+    # #431 — saving lands on the item's list (Groceries by default).
+    page.wait_for_url(f"{live_server.url}/shopping/lists/*/")
     # "Chicken breast" alone also matches the "Added ... to your list" flash
     # message — match the actual list-row text ("<qty> <name>") instead.
     expect(page.get_by_text("2 Chicken breast")).to_be_visible()
 
     page.get_by_role("link", name="Del", exact=True).click()
     page.get_by_role("button", name="Remove").click()
-    page.wait_for_url(f"{live_server.url}/shopping/")
+    page.wait_for_url(f"{live_server.url}/shopping/lists/*/")
     expect(page.get_by_text("2 Chicken breast")).not_to_be_visible()
 
     # Recipe -> shopping list integration: adding a recipe's ingredients
@@ -207,6 +208,39 @@ def test_shopping_item_add_delete_and_recipe_ingredients_integration(live_server
     page2.wait_for_url(recipe_url)
     page2.goto(f"{live_server.url}/shopping/")
     expect(page2.get_by_text("All-purpose flour")).to_be_visible()
+
+
+def test_lists_packing_checklist_tick_and_reuse(live_server, make_authenticated_page):
+    """#431 — make a "Beach trip packing" checklist alongside Groceries,
+    tick an item off, then untick everything to reuse the list."""
+    page, _user, _account = make_authenticated_page(tier="free")
+
+    page.goto(f"{live_server.url}/shopping/lists/new/")
+    page.fill("#id_name", "Beach trip packing")
+    page.get_by_label("Checklist (tick items off)").check()
+    _submit(page)
+    page.wait_for_url(f"{live_server.url}/shopping/lists/*/")
+
+    tabs = page.locator("[data-testid=list-tabs]")
+    expect(tabs.get_by_role("link", name="Groceries")).to_be_visible()
+    expect(tabs.get_by_role("link", name="Beach trip packing")).to_have_attribute("aria-current", "page")
+
+    page.get_by_role("link", name="+ Add Item").first.click()
+    page.fill("#id_name", "Sunscreen")
+    _submit(page)
+    page.wait_for_url(f"{live_server.url}/shopping/lists/*/")
+
+    row = page.locator("[data-testid=list-item]", has_text="Sunscreen")
+    row.get_by_role("checkbox").click()
+    expect(row).to_have_attribute("data-checked", "true")
+
+    page.reload()
+    page.get_by_role("button", name="Uncheck all").click()
+    expect(page.locator("[data-testid=list-item]", has_text="Sunscreen")).to_have_attribute("data-checked", "false")
+
+    # Groceries is untouched.
+    tabs.get_by_role("link", name="Groceries").click()
+    expect(page.get_by_text("Sunscreen")).not_to_be_visible()
 
 
 def test_cookbook_recipe_add_ingredient_step_edit_delete(live_server, make_authenticated_page):

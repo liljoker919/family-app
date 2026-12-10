@@ -1,0 +1,10 @@
+{% comment %}#431 — "which list?" for forms that add to a list. Renders nothing
+when the family only has one list (it goes to the default, Groceries).{% endcomment %}
+{% if shopping_lists|length > 1 %}
+<select name="list" aria-label="Add to which list"
+        class="rounded-lg border border-gray-300 bg-white px-2 py-2 text-xs text-gray-700 shadow-sm focus:border-blue-500 focus:outline-none">
+  {% for sl in shopping_lists %}
+  <option value="{{ sl.pk }}"{% if selected_list and sl.pk == selected_list.pk %} selected{% endif %}>{% if sl.emoji %}{{ sl.emoji }} {% endif %}{{ sl.name }}</option>
+  {% endfor %}
+</select>
+{% endif %}

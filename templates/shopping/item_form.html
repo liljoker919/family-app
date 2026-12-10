@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{% if object %}Edit Item{% else %}Add Item{% endif %} — Shopping List — Hey Famly{% endblock %}
+{% block title %}{% if object %}Edit Item{% else %}Add Item{% endif %} — Lists — Hey Famly{% endblock %}
 {% block page_title %}{% if object %}Edit Item{% else %}Add Item{% endif %}{% endblock %}
 
 {% block content %}
 <div class="max-w-md">
-  <a href="{% url 'shopping:list' %}" class="mb-4 inline-block text-sm text-gray-500 hover:text-brand-terracotta">← Shopping List</a>
+  <a href="{% url 'shopping:list' %}" class="mb-4 inline-block text-sm text-gray-500 hover:text-brand-terracotta">← Lists</a>
   <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
     <form method="post" novalidate>
       {% csrf_token %}

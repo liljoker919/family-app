@@ -42,6 +42,15 @@ class RecipeDetailView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountSco
     template_name = "cookbook/recipe_detail.html"
     context_object_name = "recipe"
 
+    def get_context_data(self, **kwargs):
+        from shopping.models import ShoppingList  # noqa: PLC0415
+
+        context = super().get_context_data(**kwargs)
+        # #431 — "Add to Shopping List" can target any of the family's lists.
+        context["shopping_lists"] = list(ShoppingList.for_account(self.request.account))
+        context["default_shopping_list"] = ShoppingList.default_for(self.request.account)
+        return context
+
 
 class RecipeCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountStampMixin, CreateView):
     model = Recipe

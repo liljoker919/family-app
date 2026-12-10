@@ -1,7 +1,7 @@
 from django.core.exceptions import ObjectDoesNotExist
 from django.urls import reverse
 
-from .content import latest_update_date, topic_for_view
+from .content import WHATS_NEW, is_unseen, topic_for_view
 
 
 def help_links(request):
@@ -20,13 +20,10 @@ def help_links(request):
             context["help_topic"] = topic
             context["help_topic_url"] = reverse("help:topic", args=[topic.slug])
 
-    latest = latest_update_date()
-    if latest:
+    if WHATS_NEW:
         try:
-            profile = user.profile
+            seen_id = user.profile.whats_new_seen_id
         except ObjectDoesNotExist:
-            profile = None
-        seen = (profile.whats_new_seen_at if profile else None) or user.date_joined.date()
-        context["whats_new_unseen"] = latest > seen
+            seen_id = None
+        context["whats_new_unseen"] = is_unseen(WHATS_NEW[0], seen_id, user.date_joined.date())
     return context
-
