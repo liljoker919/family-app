@@ -101,6 +101,34 @@ def test_family_tier_upgrade_via_stripe_checkout(live_server, page):
     expect(page).to_have_title("Vehicles — Hey Famly")
 
 
+
+def _in_any_frame(page, make, timeout=30.0):
+    """Stripe's newer Checkout renders the payment form inside its own
+    (sometimes nested) iframes, so look in every frame, not just the page.
+    `make(frame)` builds the locator; returns the first visible match."""
+    import time  # noqa: PLC0415
+
+    deadline = time.monotonic() + timeout
+    while True:
+        for frame in page.frames:
+            try:
+                loc = make(frame).first
+                if loc.count() and loc.is_visible():
+                    return loc
+            except Exception:  # noqa: S112 — a frame can detach mid-scan
+                continue
+        if time.monotonic() > deadline:
+            raise AssertionError("not found in any Stripe frame")
+        page.wait_for_timeout(500)
+
+
+def _maybe_in_any_frame(page, make, timeout=3.0):
+    try:
+        return _in_any_frame(page, make, timeout)
+    except AssertionError:
+        return None
+
+
 def _pay_with_test_card(page):
     """Fill Stripe's hosted Checkout with the always-succeeds test card.
 
@@ -108,23 +136,18 @@ def _pay_with_test_card(page):
     so Stripe shows it pre-filled and locked. With several payment methods
     enabled (Card, Klarna, Cash App, Bank...) the card fields only appear
     once "Card" is picked."""
-    expect(page.get_by_text("Payment method").first).to_be_visible(timeout=30000)
-    card_number = page.get_by_placeholder("1234 1234 1234 1234")
-    if not card_number.is_visible():
-        card_option = page.get_by_test_id("card-accordion-item-button")
-        if card_option.count():
-            card_option.click()
-        else:
-            page.get_by_text("Card", exact=True).first.click()
+    _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))
+    card_number = _maybe_in_any_frame(page, lambda f: f.get_by_placeholder("1234 1234 1234 1234"))
+    if card_number is None:
+        option = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("card-accordion-item-button"))
+        (option or _in_any_frame(page, lambda f: f.get_by_text("Card", exact=True))).click()
+        card_number = _in_any_frame(page, lambda f: f.get_by_placeholder("1234 1234 1234 1234"))
     card_number.fill("4242424242424242")
-    page.get_by_placeholder("MM / YY").fill("12/34")
-    page.get_by_placeholder("CVC").fill("123")
-    cardholder_name = page.get_by_placeholder("Full name on card")
-    if not cardholder_name.count():
-        cardholder_name = page.get_by_label("Cardholder name")
-    if cardholder_name.count() and cardholder_name.first.is_visible():
-        cardholder_name.first.fill("E2E Test")
-    zip_code = page.get_by_placeholder("ZIP")
-    if zip_code.count() and zip_code.first.is_visible():
-        zip_code.first.fill("27601")
-    page.get_by_test_id("hosted-payment-submit-button").click()
+    _in_any_frame(page, lambda f: f.get_by_placeholder("MM / YY")).fill("12/34")
+    _in_any_frame(page, lambda f: f.get_by_placeholder("CVC")).fill("123")
+    for placeholder, value in [("Full name on card", "E2E Test"), ("ZIP", "27601")]:
+        field = _maybe_in_any_frame(page, lambda f, ph=placeholder: f.get_by_placeholder(ph))
+        if field is not None:
+            field.fill(value)
+    submit = _maybe_in_any_frame(page, lambda f: f.get_by_test_id("hosted-payment-submit-button"))
+    (submit or _in_any_frame(page, lambda f: f.get_by_role("button", name="Subscribe", exact=True))).click()
