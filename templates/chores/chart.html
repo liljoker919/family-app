@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Chores — Hey Famly{% endblock %}
+{% block page_title %}Chores{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  {% include "chores/_chores_nav.html" %}
+  {% if can_manage %}
+  <a href="{% url 'chores:manage' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">Manage</a>
+  <a href="{% url 'chores:chore_create' %}" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">+ Add Chore</a>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+  <div class="flex items-center gap-3">
+    <a href="?date={{ prev_day|date:'Y-m-d' }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Previous day">←</a>
+    <h2 class="text-lg font-semibold text-gray-900" data-testid="chores-day">
+      {% if day == today %}Today, {% endif %}{{ day|date:"l, F j" }}
+    </h2>
+    <a href="?date={{ next_day|date:'Y-m-d' }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Next day">→</a>
+    {% if day != today %}<a href="{% url 'chores:chart' %}" class="text-sm font-medium text-brand-terracotta">Back to today</a>{% endif %}
+  </div>
+
+  {% if columns %}
+  <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+    {% for column in columns %}{% include "chores/_column.html" %}{% endfor %}
+  </div>
+  {% elif has_chores %}
+  <div class="rounded-xl border-2 border-dashed border-gray-200 p-10 text-center text-gray-500">No chores on this day.</div>
+  {% else %}
+  <div class="rounded-xl border-2 border-dashed border-gray-200 p-10 text-center">
+    <p class="text-lg font-semibold text-gray-700">No chores yet</p>
+    {% if can_manage %}
+    <p class="mt-1 text-sm text-gray-500">Add one, like "Feed the dog, every day, Sam", and it shows up here for them to tick off.</p>
+    <a href="{% url 'chores:chore_create' %}" class="mt-4 inline-block rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white">+ Add Chore</a>
+    {% else %}
+    <p class="mt-1 text-sm text-gray-500">Ask a parent to add your chores.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

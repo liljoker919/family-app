@@ -38,6 +38,7 @@ before it ships, and the PR template asks for it.
 | Home Maintenance | — | ✓ | `SubscriptionRequiredMixin` |
 | Vacations | — | ✓ | `SubscriptionRequiredMixin` |
 | School, including kid logins | — | ✓ | `SubscriptionRequiredMixin` |
+| Chore chart (#428) | — | ✓ | `SubscriptionRequiredMixin`; tick view checks `has_family_access` |
 | Help Center and What's New | ✓ | ✓ | — |
 
 Member colors and repeating events are part of the calendar, so they come with the
@@ -47,7 +48,7 @@ Family plan. The member colors themselves (the Family page) are on both plans.
 
 | Feature | Plan | Notes |
 |---|---|---|
-| Chore chart, routines, stars & rewards (#428–#430) | Family | |
+| Routines, stars & rewards (#429, #430) | Family | |
 | Wall-display / kiosk mode (#432, #433) | Family | |
 | Push notifications (#438) | Family | |
 | Recipe URL import (#441) | Family | Part of Cookbook, which is already Family-only |

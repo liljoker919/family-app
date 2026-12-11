@@ -80,6 +80,11 @@ class StudentAccessMiddleware:
         "shopping:list_detail",
         "shopping:item_create",
         "shopping:item_toggle",
+        # #428 — the family chore chart; ticking is limited to their own
+        # chores, today only (chores.views.tick_allowed).
+        "chores:chart",
+        "chores:week",
+        "chores:toggle",
     }
 
     def __init__(self, get_response):

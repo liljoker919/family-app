@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Manage chores — Hey Famly{% endblock %}
+{% block page_title %}Manage Chores{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  <a href="{% url 'chores:chart' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">Back to chart</a>
+  <a href="{% url 'chores:history' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">History</a>
+  <a href="{% url 'chores:chore_create' %}" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">+ Add Chore</a>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+  {% if chores %}
+  <ul class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+    {% for chore in chores %}
+    <li class="flex flex-wrap items-center gap-3 px-5 py-4 {% if not chore.is_active %}opacity-60{% endif %}" data-testid="chore-row">
+      <span class="text-2xl" aria-hidden="true">{{ chore.emoji|default:"✅" }}</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-gray-900">{{ chore.title }}{% if not chore.is_active %} <span class="text-xs font-normal text-gray-500">(paused)</span>{% endif %}</p>
+        <p class="text-sm text-gray-500">
+          {{ chore.schedule_label }} ·
+          {% for m in chore.assignees.all %}{{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </p>
+      </div>
+      <a href="{% url 'chores:chore_update' chore.pk %}" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Edit</a>
+      <a href="{% url 'chores:chore_delete' chore.pk %}" class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">Delete</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-gray-500">No chores yet. <a href="{% url 'chores:chore_create' %}" class="font-medium text-brand-terracotta">Add the first one</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}
