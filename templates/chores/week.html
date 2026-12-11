@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Chores this week — Hey Famly{% endblock %}
+{% block page_title %}Chores{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  {% include "chores/_chores_nav.html" %}
+  {% if can_manage %}
+  <a href="{% url 'chores:history' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">History</a>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+  <div class="flex items-center gap-3">
+    <a href="?start={{ prev_week|date:'Y-m-d' }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Previous week">←</a>
+    <h2 class="text-lg font-semibold text-gray-900">Week of {{ start|date:"F j" }}</h2>
+    <a href="?start={{ next_week|date:'Y-m-d' }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-600 hover:bg-gray-50" aria-label="Next week">→</a>
+  </div>
+
+  {% if rows %}
+  <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+    <table class="min-w-full text-sm" data-testid="chore-week">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
+        <tr>
+          <th class="px-4 py-2 text-left font-medium">Chore</th>
+          {% for d in days %}
+          <th class="px-1 py-2 font-medium {% if d == today %}text-brand-terracotta{% endif %}">{{ d|date:"D" }}<br><span class="font-normal">{{ d|date:"j" }}</span></th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for row in rows %}
+        <tr>
+          <td class="whitespace-nowrap px-4 py-2">
+            <span class="mr-1 inline-block h-2.5 w-2.5 rounded-full align-middle" style="background-color: {{ row.member.color|default:'#64748B' }}"></span>
+            <span class="font-medium text-gray-900">{% if row.chore.emoji %}{{ row.chore.emoji }} {% endif %}{{ row.chore.title }}</span>
+            <span class="text-gray-500">· {{ row.member.name }}</span>
+          </td>
+          {% for item in row.cells %}{% include "chores/_cell.html" %}{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="rounded-xl border-2 border-dashed border-gray-200 p-10 text-center text-gray-500">No chores this week.</div>
+  {% endif %}
+</div>
+{% endblock %}

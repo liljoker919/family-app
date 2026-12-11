@@ -1,0 +1,52 @@
+{# One member's chores for one day (#428). Re-rendered whole after a tick so the count and "all done" stay right. #}
+<section class="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden" id="chore-col-{{ column.member.pk }}"
+         data-testid="chore-column" data-member="{{ column.member.name }}">
+  <header class="flex items-center gap-3 px-5 py-4" style="background-color: {{ column.member.color|default:'#64748B' }}1A">
+    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white"
+          style="background-color: {{ column.member.color|default:'#64748B' }}" aria-hidden="true">
+      {% if column.member.emoji %}{{ column.member.emoji }}{% else %}{{ column.member.initial }}{% endif %}
+    </span>
+    <div class="min-w-0 flex-1">
+      <h2 class="truncate text-lg font-semibold text-gray-900">{{ column.member.name }}</h2>
+      <p class="text-sm text-gray-600" data-testid="chore-progress">
+        {% if column.done_count == column.total %}🎉 All done!{% else %}{{ column.done_count }} of {{ column.total }} done{% endif %}
+      </p>
+    </div>
+  </header>
+  <ul class="space-y-2 p-3">
+    {% for item in column.items %}
+    <li>
+      {% if item.can_tick %}
+      <form method="post" action="{% url 'chores:toggle' item.chore.pk %}"
+            hx-post="{% url 'chores:toggle' item.chore.pk %}" hx-target="#chore-col-{{ column.member.pk }}" hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="member" value="{{ item.member.pk }}">
+        <input type="hidden" name="date" value="{{ item.date|date:'Y-m-d' }}">
+        <input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" role="checkbox" aria-checked="{{ item.done|yesno:'true,false' }}"
+                data-testid="chore-tick" data-done="{{ item.done|yesno:'true,false' }}"
+                class="flex w-full items-center gap-4 rounded-xl border-2 px-4 py-4 text-left transition-colors
+                       {% if item.done %}border-green-200 bg-green-50{% else %}border-gray-200 bg-white hover:border-green-400{% endif %}">
+      {% else %}
+        <div role="checkbox" aria-checked="{{ item.done|yesno:'true,false' }}" aria-disabled="true"
+             data-testid="chore-tick" data-done="{{ item.done|yesno:'true,false' }}" data-locked="true"
+             class="flex w-full items-center gap-4 rounded-xl border-2 px-4 py-4
+                    {% if item.done %}border-green-100 bg-green-50/60{% else %}border-gray-100 bg-gray-50{% endif %}">
+      {% endif %}
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2
+                       {% if item.done %}border-green-500 bg-green-500 text-white{% else %}border-gray-300 text-transparent{% endif %}">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+          </span>
+          {% if item.chore.emoji %}<span class="text-2xl" aria-hidden="true">{{ item.chore.emoji }}</span>{% endif %}
+          <span class="min-w-0 flex-1 text-base font-medium {% if item.done %}text-gray-500 line-through{% else %}text-gray-900{% endif %}">{{ item.chore.title }}</span>
+      {% if item.can_tick %}
+        </button>
+      </form>
+      {% else %}
+        </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>

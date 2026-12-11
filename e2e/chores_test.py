@@ -1,0 +1,99 @@
+"""#428 — chore chart in a real browser: a parent adds a chore through the
+form and ticks it off; a kid ticks off their own but not a sibling's."""
+
+import datetime
+
+import pytest
+from django.utils import timezone
+from playwright.sync_api import expect
+
+from e2e.helpers import login_as
+
+pytestmark = pytest.mark.django_db
+
+SHOTS = None  # set to a folder path to save screenshots while developing
+
+
+def _kid(account, name, username):
+    from core.models import FamilyMembership  # noqa: PLC0415
+    from django.contrib.auth import get_user_model  # noqa: PLC0415
+    from school.models import Student  # noqa: PLC0415
+
+    user = get_user_model().objects.create_user(username=username, password="SuperSecret123!")
+    student = Student.objects.create(account=account, name=name)
+    student.member.user = user
+    student.member.save(update_fields=["user"])
+    FamilyMembership.objects.create(account=account, user=user, role="student")
+    return user, student.member
+
+
+def test_parent_adds_daily_chore_and_ticks_it_off(live_server, make_authenticated_page):
+    from core.models import FamilyMember  # noqa: PLC0415
+
+    page, _user, account = make_authenticated_page(tier="family", username="chore_parent")
+    FamilyMember.objects.create(account=account, name="Sam", is_kid=True, emoji="🦖", color="#16a34a")
+
+    page.goto(f"{live_server.url}/chores/")
+    page.get_by_role("link", name="+ Add Chore").first.click()
+    page.fill("#id_title", "Feed dog")
+    page.fill("#id_emoji", "🐶")
+    page.locator("#assignees-field label", has_text="Sam").locator("input").check()
+    page.check("input[name=repeat][value=daily]")
+    page.locator("main button[type=submit]").click()
+    page.wait_for_url(f"{live_server.url}/chores/manage/")
+    expect(page.get_by_text("Every day · Sam")).to_be_visible()
+
+    page.get_by_role("link", name="Back to chart").click()
+    column = page.locator("[data-testid=chore-column][data-member=Sam]")
+    expect(column).to_contain_text("0 of 1 done")
+    column.locator("[data-testid=chore-tick]").click()
+    expect(column).to_contain_text("All done!")
+    expect(column.locator("[data-testid=chore-tick]")).to_have_attribute("data-done", "true")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/chores_day.png", full_page=True)
+
+    # Tomorrow it's back, unticked.
+    tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+    page.goto(f"{live_server.url}/chores/?date={tomorrow}")
+    expect(page.locator("[data-testid=chore-column][data-member=Sam]")).to_contain_text("0 of 1 done")
+
+    page.get_by_role("link", name="Week").click()
+    expect(page.locator("[data-testid=chore-week]")).to_contain_text("Feed dog")
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/chores_week.png", full_page=True)
+
+
+def test_kid_ticks_own_chore_but_not_siblings(live_server, browser, account_factory):
+    from chores.models import Chore, ChoreCompletion  # noqa: PLC0415
+    from core.models import FamilyMember  # noqa: PLC0415
+
+    _parent, account = account_factory(tier="family", username="chore_fam")
+    kid_user, sam = _kid(account, "Sam", "chore_sam")
+    ava = FamilyMember.objects.create(account=account, name="Ava", is_kid=True)
+    for title, member in [("Make bed", sam), ("Feed fish", ava)]:
+        chore = Chore.objects.create(account=account, title=title, start_date=timezone.localdate())
+        chore.assignees.set([member])
+
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    try:
+        login_as(context, live_server, kid_user)
+        page = context.new_page()
+        page.goto(f"{live_server.url}/school/agenda/")
+        page.locator("[data-testid=menu-button]").click()
+        page.locator("[data-testid=sidebar-chores]").click()
+        page.wait_for_url(f"{live_server.url}/chores/")
+
+        fish = page.locator("[data-testid=chore-column][data-member=Ava] [data-testid=chore-tick]")
+        expect(fish).to_have_attribute("data-locked", "true")
+        mine = page.locator("[data-testid=chore-column][data-member=Sam] [data-testid=chore-tick]")
+        mine.click()
+        expect(page.locator("[data-testid=chore-column][data-member=Sam]")).to_contain_text("All done!")
+        expect(page.get_by_role("link", name="+ Add Chore")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/chores_kid_phone.png", full_page=True)
+
+        assert ChoreCompletion.objects.filter(member=sam).count() == 1
+        assert not ChoreCompletion.objects.filter(member=ava).exists()
+    finally:
+        context.close()

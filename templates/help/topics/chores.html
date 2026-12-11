@@ -1,0 +1,23 @@
+<h2 id="chart">The chore chart</h2>
+<p><strong>Chores</strong> shows today's chores in a column for each person, with a big box to tap when it's done.
+  Each column counts how many are done, and shows 🎉 when everything is ticked off. Use the arrows to look at other days.</p>
+<p><strong>Week</strong> shows the whole week as a grid: a row for each chore and person, a column for each day.</p>
+
+<h2 id="new-chore">Adding a chore</h2>
+<ol>
+  <li>On Chores, click <strong>+ Add Chore</strong>.</li>
+  <li>Name it, like <em>Feed the dog</em>, and add an emoji if you like.</li>
+  <li>Under <strong>Who does it</strong>, pick one or more people. With more than one, each person ticks it off separately.</li>
+  <li>Choose how it repeats: <strong>Every day</strong>, <strong>On certain days of the week</strong>, or <strong>Just once</strong>.</li>
+</ol>
+<p>Everyone on the <a href="{% url 'core:member_list' %}">Family page</a> can have chores, including kids without a login.
+  <strong>Manage</strong> lists every chore to edit or delete. To stop a chore for a while without losing its history, untick
+  <strong>Show on the chart</strong>.</p>
+
+<h2 id="kids">Kids and the chart</h2>
+<p>Kids with their own login see <strong>Chores</strong> in their menu. They see the whole family's chart, but they can only tick off
+  their own chores, and only for today. They can't add, edit or delete chores.</p>
+
+<h2 id="history">History</h2>
+<p><strong>History</strong> shows how many chores each person did in the last 30 days and a list of recent ticks, including who ticked it
+  if a parent did it for them. Parents can tick off or untick any day up to today to fix mistakes.</p>

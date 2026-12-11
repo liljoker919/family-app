@@ -1,0 +1,26 @@
+{# One day of one chore for one member in the week grid (#428). #}
+<td class="px-1 py-1 text-center" id="cell-{{ item.chore.pk }}-{{ item.member.pk }}-{{ item.date|date:'Ymd' }}">
+  {% if not item.due %}
+  <span class="text-gray-300" aria-label="Not due">·</span>
+  {% elif item.can_tick %}
+  <form method="post" action="{% url 'chores:toggle' item.chore.pk %}"
+        hx-post="{% url 'chores:toggle' item.chore.pk %}" hx-target="closest td" hx-swap="outerHTML" class="inline">
+    {% csrf_token %}
+    <input type="hidden" name="member" value="{{ item.member.pk }}">
+    <input type="hidden" name="date" value="{{ item.date|date:'Y-m-d' }}">
+    <input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
+    <input type="hidden" name="size" value="cell">
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" role="checkbox" aria-checked="{{ item.done|yesno:'true,false' }}" data-testid="week-tick"
+            aria-label="{{ item.chore.title }}, {{ item.member.name }}, {{ item.date|date:'l' }}"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full border-2
+                   {% if item.done %}border-green-500 bg-green-500 text-white{% else %}border-gray-300 hover:border-green-500{% endif %}">
+      {% if item.done %}✓{% endif %}
+    </button>
+  </form>
+  {% else %}
+  <span class="inline-flex h-8 w-8 items-center justify-center rounded-full border-2
+               {% if item.done %}border-green-300 bg-green-100 text-green-700{% else %}border-dashed border-gray-200{% endif %}"
+        role="img" aria-label="{{ item.done|yesno:'Done,Not done' }}">{% if item.done %}✓{% endif %}</span>
+  {% endif %}
+</td>

@@ -35,6 +35,8 @@ TOPICS = [
           FAMILY, views=("calendar_events:feed_settings",)),
     Topic("tasks", "Tasks", "A shared to-do board with priorities, due dates, assignees, comments and repeating chores.",
           FREE, namespaces=("tasks",)),
+    Topic("chores", "Chores", "A chore chart for the family: repeating chores per person, big tick boxes, and a history.",
+          FAMILY, namespaces=("chores",)),
     Topic("shopping", "Lists", "Shared grocery lists sorted by aisle, plus checklists for packing, errands and to-dos.",
           FREE, namespaces=("shopping",)),
     Topic("cookbook", "Cookbook & Meal Plan", "Save family recipes, plan the week's meals, and send ingredients to the shopping list.",
@@ -81,6 +83,12 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(13, date(2026, 12, 10), "Chore chart",
+             "Chores has its own page now. Add a chore like \"Feed the dog, every day, Sam\" and it shows up in that "
+             "person's column with a big box to tick. Switch to Week to see the whole week at once. Kids with their own "
+             "login see everyone's chart but can only tick off their own chores, for today. Parents can see who did "
+             "what under History.",
+             "chores"),
     WhatsNew(12, date(2026, 12, 10), "Kids can use Lists",
              "Kids who have their own login now see Lists in their menu. They can add things, like a toy for the "
              "packing list or cereal for the groceries, and tick checklist items off. Only parents can make, rename "

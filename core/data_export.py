@@ -2,6 +2,7 @@ import csv
 import io
 import zipfile
 
+from chores.models import Chore, ChoreCompletion
 from cookbook.models import Ingredient, Recipe, RecipeStep
 from property.models import MaintenanceProject, Property
 from shopping.models import ShoppingItem, ShoppingList
@@ -155,6 +156,25 @@ def build_export_zip(account):
             _csv_bytes(
                 ["id", "name", "kind", "emoji", "color", "sort_order", "created_at"],
                 ShoppingList.objects.filter(account=account),
+            ),
+        )
+        # #428 — assignee names flattened into one column.
+        chores = Chore.objects.filter(account=account).prefetch_related("assignees")
+        for chore in chores:
+            chore.assignee_names = "; ".join(m.name for m in chore.assignees.all())
+        zf.writestr(
+            "chores.csv",
+            _csv_bytes(
+                ["id", "title", "emoji", "assignee_names", "repeat", "weekdays", "start_date", "end_date",
+                 "is_active", "created_at"],
+                chores,
+            ),
+        )
+        zf.writestr(
+            "chore_completions.csv",
+            _csv_bytes(
+                ["id", "chore_id", "member_id", "date", "completed_at", "completed_by_id"],
+                ChoreCompletion.objects.filter(chore__account=account),
             ),
         )
 
