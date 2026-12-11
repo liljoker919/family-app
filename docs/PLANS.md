@@ -38,6 +38,7 @@ before it ships, and the PR template asks for it.
 | Home Maintenance | — | ✓ | `SubscriptionRequiredMixin` |
 | Vacations | — | ✓ | `SubscriptionRequiredMixin` |
 | School, including kid logins | — | ✓ | `SubscriptionRequiredMixin` |
+| Routines (#429) | — | ✓ | `SubscriptionRequiredMixin`; step tick view checks `has_family_access` |
 | Chore chart (#428) | — | ✓ | `SubscriptionRequiredMixin`; tick view checks `has_family_access` |
 | Help Center and What's New | ✓ | ✓ | — |
 

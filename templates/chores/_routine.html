@@ -1,0 +1,59 @@
+{# One routine for today (#429). Re-rendered whole after a tick so the count and celebration stay right. #}
+{% with routine=card.routine member=card.routine.member %}
+<section class="relative overflow-hidden rounded-2xl border bg-white shadow-sm {% if card.all_done %}border-green-300{% else %}border-gray-200{% endif %}"
+         id="routine-{{ routine.pk }}" data-testid="routine-card" data-routine="{{ routine.title }}" data-member="{{ member.name }}">
+  <header class="flex items-center gap-3 px-5 py-4" style="background-color: {{ member.color|default:'#64748B' }}1A">
+    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white"
+          style="background-color: {{ member.color|default:'#64748B' }}" aria-hidden="true">
+      {% if member.emoji %}{{ member.emoji }}{% else %}{{ member.initial }}{% endif %}
+    </span>
+    <div class="min-w-0 flex-1">
+      <h2 class="truncate text-lg font-semibold text-gray-900">{{ routine.emoji|default:routine.time_emoji }} {{ routine.title }}</h2>
+      <p class="text-sm text-gray-600">{{ member.name }} ·
+        <span data-testid="routine-progress">{% if card.all_done %}All done!{% else %}{{ card.done_count }} of {{ card.total }} done{% endif %}</span></p>
+    </div>
+  </header>
+
+  {% if card.all_done and routine.celebrate %}
+  <div class="flex items-center justify-center gap-3 bg-green-50 px-5 py-4 text-center" data-testid="routine-celebration" role="status">
+    <span class="text-4xl {% if card.just_finished %}animate-bounce{% endif %}" aria-hidden="true">🎉</span>
+    <p class="text-lg font-bold text-green-700">Great job, {{ member.name }}!</p>
+    <span class="text-4xl {% if card.just_finished %}animate-bounce{% endif %}" aria-hidden="true">⭐</span>
+  </div>
+  {% endif %}
+
+  <ol class="space-y-2 p-3">
+    {% for item in card.steps %}
+    <li>
+      {% if card.can_tick %}
+      <form method="post" action="{% url 'chores:toggle_step' item.step.pk %}"
+            hx-post="{% url 'chores:toggle_step' item.step.pk %}" hx-target="#routine-{{ routine.pk }}" hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="done" value="{{ item.done|yesno:'0,1' }}">
+        <button type="submit" role="checkbox" aria-checked="{{ item.done|yesno:'true,false' }}"
+                data-testid="step-tick" data-done="{{ item.done|yesno:'true,false' }}"
+                class="flex w-full items-center gap-4 rounded-xl border-2 px-4 py-4 text-left transition-colors
+                       {% if item.done %}border-green-200 bg-green-50{% else %}border-gray-200 bg-white hover:border-green-400{% endif %}">
+      {% else %}
+        <div role="checkbox" aria-checked="{{ item.done|yesno:'true,false' }}" aria-disabled="true"
+             data-testid="step-tick" data-done="{{ item.done|yesno:'true,false' }}" data-locked="true"
+             class="flex w-full items-center gap-4 rounded-xl border-2 px-4 py-4
+                    {% if item.done %}border-green-100 bg-green-50/60{% else %}border-gray-100 bg-gray-50{% endif %}">
+      {% endif %}
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2
+                       {% if item.done %}border-green-500 bg-green-500 text-white{% else %}border-gray-300 text-transparent{% endif %}">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+          </span>
+          {% if item.step.emoji %}<span class="text-2xl" aria-hidden="true">{{ item.step.emoji }}</span>{% endif %}
+          <span class="min-w-0 flex-1 text-base font-medium {% if item.done %}text-gray-500 line-through{% else %}text-gray-900{% endif %}">{{ item.step.title }}</span>
+      {% if card.can_tick %}
+        </button>
+      </form>
+      {% else %}
+        </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endwith %}

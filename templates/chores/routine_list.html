@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Manage routines — Hey Famly{% endblock %}
+{% block page_title %}Manage Routines{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  <a href="{% url 'chores:routines' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200">Back to routines</a>
+  <a href="{% url 'chores:routine_create' %}" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">+ Add Routine</a>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+  {% if routines %}
+  <ul class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+    {% for routine in routines %}
+    <li class="flex flex-wrap items-center gap-3 px-5 py-4 {% if not routine.is_active %}opacity-60{% endif %}" data-testid="routine-row">
+      <span class="text-2xl" aria-hidden="true">{{ routine.emoji|default:routine.time_emoji }}</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-gray-900">{{ routine.title }}{% if not routine.is_active %} <span class="text-xs font-normal text-gray-500">(paused)</span>{% endif %}</p>
+        <p class="text-sm text-gray-500">
+          {{ routine.member.name }} · {{ routine.get_time_of_day_display }} · {{ routine.schedule_label }} ·
+          {{ routine.steps.all|length }} step{{ routine.steps.all|length|pluralize }}
+        </p>
+      </div>
+      <a href="{% url 'chores:routine_update' routine.pk %}" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Edit</a>
+      <a href="{% url 'chores:routine_delete' routine.pk %}" class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">Delete</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-gray-500">No routines yet. <a href="{% url 'chores:routine_create' %}" class="font-medium text-brand-terracotta">Add the first one</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

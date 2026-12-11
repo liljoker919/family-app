@@ -138,3 +138,48 @@ def test_kid_asks_for_reward_and_parent_approves(live_server, browser, account_f
     finally:
         kid_ctx.close()
         parent_ctx.close()
+
+
+def test_kid_bedtime_routine_ticks_to_celebration(live_server, browser, account_factory):
+    """#429 — a parent types a 4-step bedtime routine; the kid ticks their
+    own steps (not a sibling's) and gets the celebration."""
+    from chores.models import Routine, RoutineStep  # noqa: PLC0415
+    from core.models import FamilyMember  # noqa: PLC0415
+
+    parent, account = account_factory(tier="family", username="routine_fam")
+    kid_user, _sam = _kid(account, "Sam", "routine_sam")
+    ava = FamilyMember.objects.create(account=account, name="Ava", is_kid=True)
+    avas = Routine.objects.create(account=account, member=ava, title="Ava bedtime", time_of_day="evening")
+    RoutineStep.objects.create(routine=avas, title="Teeth")
+
+    context = browser.new_context()
+    try:
+        login_as(context, live_server, parent)
+        page = context.new_page()
+        page.goto(f"{live_server.url}/chores/routines/manage/new/")
+        page.fill("#id_title", "Bedtime")
+        page.locator("label", has_text="Sam").locator("input[name=member]").check()
+        page.check("input[name=time_of_day][value=evening]")
+        page.fill("#id_steps", "🛁 Bath\n🪥 Brush teeth\n👕 Pajamas\n📖 Story")
+        page.locator("main button[type=submit]").click()
+        page.wait_for_url(f"{live_server.url}/chores/routines/manage/")
+        expect(page.locator("[data-testid=routine-row]", has_text="Sam")).to_contain_text("4 steps")
+    finally:
+        context.close()
+
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    try:
+        login_as(context, live_server, kid_user)
+        page = context.new_page()
+        page.goto(f"{live_server.url}/chores/routines/?period=evening")
+        theirs = page.locator("[data-testid=routine-card][data-member=Ava]")
+        expect(theirs.locator("[data-testid=step-tick]")).to_have_attribute("data-locked", "true")
+        mine = page.locator("[data-testid=routine-card][data-member=Sam]")
+        expect(mine).to_contain_text("0 of 4 done")
+        for _ in range(4):
+            mine.locator("[data-testid=step-tick][data-done=false]").first.click()
+        expect(mine.locator("[data-testid=routine-celebration]")).to_contain_text("Great job, Sam!")
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/routines.png", full_page=True)
+    finally:
+        context.close()

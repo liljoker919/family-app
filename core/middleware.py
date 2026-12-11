@@ -88,6 +88,9 @@ class StudentAccessMiddleware:
         # #430 — see everyone's stars, ask for a reward with their own.
         "chores:stars",
         "chores:request_reward",
+        # #429 — see everyone's routines, tick off steps of their own.
+        "chores:routines",
+        "chores:toggle_step",
     }
 
     def __init__(self, get_response):
