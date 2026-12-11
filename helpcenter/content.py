@@ -81,6 +81,11 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(12, date(2026, 12, 10), "Kids can use Lists",
+             "Kids who have their own login now see Lists in their menu. They can add things, like a toy for the "
+             "packing list or cereal for the groceries, and tick checklist items off. Only parents can make, rename "
+             "or delete lists, or edit and delete items.",
+             "school", "kid-logins"),
     WhatsNew(11, date(2026, 12, 10), "Works on your phone",
              "Hey Famly now fits a phone screen. Tap the ☰ button at the top left to open the menu. On a phone the "
              "calendar opens on its List view, and the Month, Week and List buttons sit under the calendar.",

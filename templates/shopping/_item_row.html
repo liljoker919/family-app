@@ -19,10 +19,12 @@
     <span class="ml-2 text-xs text-gray-400">from {{ item.source_recipe.title }}</span>
     {% endif %}
   </div>
+  {% if request.membership_role != 'student' %}
   <div class="flex shrink-0 gap-3 text-xs">
     <a href="{% url 'shopping:item_update' item.pk %}"
        class="font-medium text-brand-terracotta hover:text-brand-terracotta-hover">Edit</a>
     <a href="{% url 'shopping:item_delete' item.pk %}"
        class="font-medium text-red-400 hover:text-red-600">Del</a>
   </div>
+  {% endif %}
 </li>

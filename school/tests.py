@@ -208,7 +208,7 @@ class StudentAccessControlTestCase(TestCase):
         self.assertRedirects(response, reverse("school:my_agenda"))
 
     def test_other_apps_redirect_to_agenda(self):
-        for url_name in ("tasks:board", "shopping:list", "vehicles:vehicle_list", "core:profile", "core:dashboard"):
+        for url_name in ("tasks:board", "shopping:list_create", "vehicles:vehicle_list", "core:profile", "core:dashboard"):
             with self.subTest(url_name=url_name):
                 response = self.client.get(reverse(url_name))
                 self.assertRedirects(response, reverse("school:my_agenda"))
