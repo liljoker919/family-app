@@ -3,6 +3,9 @@ chart and tick off only their own (docs/KID_PERMISSIONS.md, #448)."""
 
 import datetime
 
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count
@@ -17,11 +20,12 @@ from django.views.generic import CreateView, DeleteView, ListView, TemplateView,
 
 from core.mixins import AccountScopedMixin, AccountStampMixin, SubscriptionRequiredMixin
 from core.models import FamilyMember
-from core.permissions import can_manage, can_tick_for, is_kid
+from core.permissions import can_manage, can_tick_for, is_kid, own_member
 
 from .chart import build_day, build_week, week_start
-from .forms import ChoreForm
-from .models import Chore, ChoreCompletion
+from . import stars as star_rules
+from .forms import ChoreForm, RewardForm
+from .models import Chore, ChoreCompletion, Redemption, Reward, StarEntry
 
 
 def _day_param(request, name="date"):
@@ -60,8 +64,10 @@ class ChoreChartView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView
         context = super().get_context_data(**kwargs)
         day = _day_param(self.request)
         columns = build_day(self.request.account, day)
+        balances = StarEntry.balances(self.request.account)
         for column in columns:
             _annotate_ticks(self.request, column["items"])
+            column["stars"] = balances.get(column["member"].pk, 0)
         today = timezone.localdate()
         context.update(
             day=day, today=today, columns=columns,
@@ -106,9 +112,11 @@ def toggle_chore(request, pk):
 
     done = request.POST.get("done") == "1"
     if done:
-        ChoreCompletion.objects.get_or_create(
+        completion, created = ChoreCompletion.objects.get_or_create(
             chore=chore, member=member, date=day, defaults={"completed_by": request.user},
         )
+        if created:
+            star_rules.award_for_completion(completion, request.user)  # #430
     else:
         ChoreCompletion.objects.filter(chore=chore, member=member, date=day).delete()
 
@@ -118,6 +126,7 @@ def toggle_chore(request, pk):
             return render(request, "chores/_cell.html", {"item": item})
         column = next(c for c in build_day(request.account, day) if c["member"].pk == member.pk)
         _annotate_ticks(request, column["items"])
+        column["stars"] = StarEntry.balance(member)
         return render(request, "chores/_column.html", {"column": column})
     back = request.POST.get("next") or reverse("chores:chart")
     if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
@@ -185,3 +194,177 @@ class ChoreHistoryView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnly
             recent=completions.select_related("chore", "member", "completed_by")[:100],
         )
         return context
+
+
+# ── Stars & rewards (#430) ────────────────────────────────────────────────
+
+
+def _star_members(account):
+    """Everyone who has chores or stars, kids first-class even with neither."""
+    members = FamilyMember.objects.filter(account=account).order_by("sort_order", "id")
+    with_stars = set(StarEntry.objects.filter(account=account).values_list("member_id", flat=True))
+    with_chores = set(Chore.assignees.through.objects.filter(chore__account=account).values_list("familymember_id", flat=True))
+    return [m for m in members if m.is_kid or m.pk in with_stars or m.pk in with_chores]
+
+
+class StarsView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
+    template_name = "chores/stars.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        account = self.request.account
+        balances = StarEntry.balances(account)
+        pending = list(Redemption.objects.filter(account=account, status=Redemption.STATUS_PENDING)
+                       .select_related("member"))
+        mine = own_member(self.request)
+        cards = []
+        for member in _star_members(account):
+            balance = balances.get(member.pk, 0)
+            reserved = sum(r.cost for r in pending if r.member_id == member.pk)
+            cards.append({
+                "member": member, "balance": balance, "available": balance - reserved,
+                "owed": star_rules.owed(member, balance),
+                "can_request": can_manage(self.request) or (mine is not None and mine.pk == member.pk),
+            })
+        ledger = StarEntry.objects.filter(account=account).select_related("member", "created_by")
+        if is_kid(self.request):
+            ledger = ledger.filter(member=mine) if mine else ledger.none()
+        context.update(
+            cards=cards, pending=pending, can_manage=can_manage(self.request),
+            rewards=Reward.objects.filter(account=account, is_active=True),
+            all_rewards=Reward.objects.filter(account=account) if can_manage(self.request) else [],
+            ledger=ledger[:30], allowance_per_star=account.allowance_per_star,
+            recent_decisions=Redemption.objects.filter(account=account).exclude(status=Redemption.STATUS_PENDING)
+            .select_related("member")[:10],
+        )
+        return context
+
+
+def _family_member_or_404(request, pk):
+    return get_object_or_404(FamilyMember, pk=pk, account=request.account)
+
+
+def _star_view_guard(request, parents_only=False):
+    if not request.user.is_authenticated or not request.account:
+        raise Http404
+    if not request.account.has_family_access:
+        return redirect("core:upgrade_required")
+    if parents_only and not can_manage(request):
+        raise PermissionDenied
+    return None
+
+
+@require_POST
+def request_reward(request, pk):
+    """Kids ask for a reward with their own stars (a parent approves later);
+    a parent redeeming for someone approves it on the spot."""
+    if (blocked := _star_view_guard(request)) is not None:
+        return blocked
+    reward = get_object_or_404(Reward, pk=pk, account=request.account)
+    member = _family_member_or_404(request, request.POST.get("member"))
+    parent = can_manage(request)
+    if not parent:
+        mine = own_member(request)
+        if mine is None or mine.pk != member.pk:
+            raise PermissionDenied("You can only spend your own stars.")
+    try:
+        redemption = star_rules.request_reward(reward, member, request.user, approve_now=parent)
+    except star_rules.StarError as exc:
+        messages.error(request, str(exc))
+    else:
+        if redemption.status == Redemption.STATUS_APPROVED:
+            messages.success(request, f"{member.name} got {reward.title} for {reward.cost} stars.")
+        else:
+            messages.success(request, f"Asked for {reward.title}. A parent will say yes or no.")
+    return redirect("chores:stars")
+
+
+@require_POST
+def decide_redemption(request, pk):
+    if (blocked := _star_view_guard(request, parents_only=True)) is not None:
+        return blocked
+    redemption = get_object_or_404(Redemption, pk=pk, account=request.account)
+    try:
+        if request.POST.get("decision") == "approve":
+            star_rules.approve(redemption, request.user)
+            messages.success(request, f"Approved {redemption.title} for {redemption.member.name}.")
+        else:
+            star_rules.deny(redemption, request.user)
+            messages.info(request, f"Said no to {redemption.title} for {redemption.member.name}.")
+    except star_rules.StarError as exc:
+        messages.error(request, str(exc))
+    return redirect("chores:stars")
+
+
+@require_POST
+def adjust_stars(request, member_pk):
+    if (blocked := _star_view_guard(request, parents_only=True)) is not None:
+        return blocked
+    member = _family_member_or_404(request, member_pk)
+    try:
+        amount = int(request.POST.get("amount") or 0)
+        star_rules.adjust(member, amount, request.POST.get("note", "").strip()[:200], request.user)
+    except (ValueError, star_rules.StarError) as exc:
+        messages.error(request, str(exc) if isinstance(exc, star_rules.StarError) else "Enter a whole number.")
+    else:
+        messages.success(request, f"{member.name}: {amount:+d} stars.")
+    return redirect("chores:stars")
+
+
+@require_POST
+def pay_out(request, member_pk):
+    if (blocked := _star_view_guard(request, parents_only=True)) is not None:
+        return blocked
+    member = _family_member_or_404(request, member_pk)
+    try:
+        entry = star_rules.pay_out(member, request.user)
+    except star_rules.StarError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"{member.name}: {entry.note} for {-entry.amount} stars.")
+    return redirect("chores:stars")
+
+
+@require_POST
+def allowance_settings(request):
+    if (blocked := _star_view_guard(request, parents_only=True)) is not None:
+        return blocked
+    raw = (request.POST.get("allowance_per_star") or "").strip().lstrip("$")
+    account = request.account
+    if not raw:
+        account.allowance_per_star = None
+    else:
+        try:
+            value = Decimal(raw)
+        except InvalidOperation:
+            value = None
+        if value is None or value < 0 or value >= 1000:
+            messages.error(request, "Enter an amount like 0.25.")
+            return redirect("chores:stars")
+        account.allowance_per_star = value.quantize(Decimal("0.01"))
+    account.save(update_fields=["allowance_per_star"])
+    messages.success(request, "Allowance updated.")
+    return redirect("chores:stars")
+
+
+class _RewardFormMixin:
+    model = Reward
+    form_class = RewardForm
+    template_name = "chores/reward_form.html"
+    success_url = reverse_lazy("chores:stars")
+
+
+class RewardCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountStampMixin,
+                       _RewardFormMixin, CreateView):
+    pass
+
+
+class RewardUpdateView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountScopedMixin,
+                       _RewardFormMixin, UpdateView):
+    pass
+
+
+class RewardDeleteView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountScopedMixin, DeleteView):
+    model = Reward
+    template_name = "chores/reward_confirm_delete.html"
+    success_url = reverse_lazy("chores:stars")

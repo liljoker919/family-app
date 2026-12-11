@@ -17,6 +17,11 @@
     </div>
   </div>
 
+  <div class="max-w-[10rem]">
+    <label for="id_stars" class="block text-sm font-medium text-gray-700">{{ form.stars.label }} ⭐</label>
+    {{ form.stars }}{% for e in form.stars.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}
+  </div>
+
   <fieldset>
     <legend class="text-sm font-medium text-gray-700">{{ form.assignees.label }}</legend>
     <div class="mt-2 flex flex-wrap gap-2" id="assignees-field">

@@ -7,7 +7,8 @@
       {% if column.member.emoji %}{{ column.member.emoji }}{% else %}{{ column.member.initial }}{% endif %}
     </span>
     <div class="min-w-0 flex-1">
-      <h2 class="truncate text-lg font-semibold text-gray-900">{{ column.member.name }}</h2>
+      <h2 class="truncate text-lg font-semibold text-gray-900">{{ column.member.name }}
+        {% if column.stars is not None %}<span class="ml-1 text-sm font-medium text-amber-600" data-testid="column-stars">⭐ {{ column.stars }}</span>{% endif %}</h2>
       <p class="text-sm text-gray-600" data-testid="chore-progress">
         {% if column.done_count == column.total %}🎉 All done!{% else %}{{ column.done_count }} of {{ column.total }} done{% endif %}
       </p>
@@ -40,6 +41,7 @@
           </span>
           {% if item.chore.emoji %}<span class="text-2xl" aria-hidden="true">{{ item.chore.emoji }}</span>{% endif %}
           <span class="min-w-0 flex-1 text-base font-medium {% if item.done %}text-gray-500 line-through{% else %}text-gray-900{% endif %}">{{ item.chore.title }}</span>
+          {% if item.chore.stars %}<span class="shrink-0 text-sm font-semibold {% if item.done %}text-amber-500{% else %}text-gray-400{% endif %}">+{{ item.chore.stars }} ⭐</span>{% endif %}
       {% if item.can_tick %}
         </button>
       </form>

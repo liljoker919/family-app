@@ -35,7 +35,7 @@ TOPICS = [
           FAMILY, views=("calendar_events:feed_settings",)),
     Topic("tasks", "Tasks", "A shared to-do board with priorities, due dates, assignees, comments and repeating chores.",
           FREE, namespaces=("tasks",)),
-    Topic("chores", "Chores", "A chore chart for the family: repeating chores per person, big tick boxes, and a history.",
+    Topic("chores", "Chores & Stars", "A chore chart for the family, stars for chores done, rewards to spend them on, and allowance.",
           FAMILY, namespaces=("chores",)),
     Topic("shopping", "Lists", "Shared grocery lists sorted by aisle, plus checklists for packing, errands and to-dos.",
           FREE, namespaces=("shopping",)),
@@ -83,6 +83,11 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(14, date(2026, 12, 10), "Stars and rewards",
+             "Chores now earn stars. Set how many each chore is worth, add rewards like \"Pick the movie\" for 10 "
+             "stars, and kids can ask for one when they've saved enough. Stars are only spent when a parent approves. "
+             "You can also give each star a money value to keep track of allowance owed.",
+             "chores", "stars"),
     WhatsNew(13, date(2026, 12, 10), "Chore chart",
              "Chores has its own page now. Add a chore like \"Feed the dog, every day, Sam\" and it shows up in that "
              "person's column with a big box to tick. Switch to Week to see the whole week at once. Kids with their own "

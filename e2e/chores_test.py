@@ -41,7 +41,7 @@ def test_parent_adds_daily_chore_and_ticks_it_off(live_server, make_authenticate
     page.check("input[name=repeat][value=daily]")
     page.locator("main button[type=submit]").click()
     page.wait_for_url(f"{live_server.url}/chores/manage/")
-    expect(page.get_by_text("Every day · Sam")).to_be_visible()
+    expect(page.locator("[data-testid=chore-row]")).to_contain_text("Every day · 1 ⭐ · Sam")
 
     page.get_by_role("link", name="Back to chart").click()
     column = page.locator("[data-testid=chore-column][data-member=Sam]")
@@ -97,3 +97,44 @@ def test_kid_ticks_own_chore_but_not_siblings(live_server, browser, account_fact
         assert not ChoreCompletion.objects.filter(member=ava).exists()
     finally:
         context.close()
+
+
+def test_kid_asks_for_reward_and_parent_approves(live_server, browser, account_factory):
+    """#430 — stars only leave the balance once a parent approves."""
+    from chores.models import Chore, Reward, StarEntry  # noqa: PLC0415
+
+    parent, account = account_factory(tier="family", username="star_parent")
+    kid_user, sam = _kid(account, "Sam", "star_sam")
+    chore = Chore.objects.create(account=account, title="Dishes", stars=2, start_date=timezone.localdate())
+    chore.assignees.set([sam])
+    StarEntry.objects.create(account=account, member=sam, amount=8, kind="adjust")
+    Reward.objects.create(account=account, title="Pick the movie", emoji="🍿", cost=10)
+
+    kid_ctx = browser.new_context()
+    parent_ctx = browser.new_context()
+    try:
+        login_as(kid_ctx, live_server, kid_user)
+        kid = kid_ctx.new_page()
+        kid.goto(f"{live_server.url}/chores/")
+        kid.locator("[data-testid=chore-column][data-member=Sam] [data-testid=chore-tick]").click()
+        expect(kid.locator("[data-testid=column-stars]")).to_have_text("⭐ 10")
+
+        kid.locator("[data-testid=chores-stars-tab]").click()
+        kid.wait_for_url(f"{live_server.url}/chores/stars/")
+        kid.locator("[data-reward='Pick the movie']").get_by_role("button", name="Ask for it").click()
+        expect(kid.locator("[data-testid=pending-request]")).to_contain_text("Pick the movie")
+        expect(kid.locator("[data-member=Sam] [data-testid=star-balance]")).to_have_text("⭐ 10")  # held, not spent
+
+        login_as(parent_ctx, live_server, parent)
+        dad = parent_ctx.new_page()
+        dad.goto(f"{live_server.url}/chores/stars/")
+        dad.locator("[data-testid=pending-request]").get_by_role("button", name="Approve").click()
+        expect(dad.locator("[data-testid=pending-requests]")).to_have_count(0)
+        expect(dad.locator("[data-member=Sam] [data-testid=star-balance]")).to_have_text("⭐ 0")
+        expect(dad.locator("[data-testid=star-ledger]")).to_contain_text("Pick the movie")
+        if SHOTS:
+            dad.screenshot(path=f"{SHOTS}/stars_parent.png", full_page=True)
+        assert StarEntry.balance(sam) == 0
+    finally:
+        kid_ctx.close()
+        parent_ctx.close()

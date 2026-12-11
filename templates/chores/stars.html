@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Stars — Hey Famly{% endblock %}
+{% block page_title %}Stars{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  {% include "chores/_chores_nav.html" %}
+  {% if can_manage %}
+  <a href="{% url 'chores:reward_create' %}" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">+ Add Reward</a>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  {% if pending %}
+  <section class="rounded-xl border-2 border-amber-200 bg-amber-50 p-5" data-testid="pending-requests">
+    <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-amber-800">Waiting for a parent</h2>
+    <ul class="space-y-2">
+      {% for r in pending %}
+      <li class="flex flex-wrap items-center gap-3 rounded-lg bg-white px-4 py-3" data-testid="pending-request">
+        <span class="flex-1 text-sm"><strong>{{ r.member.name }}</strong> wants <strong>{{ r.title }}</strong> for {{ r.cost }} ⭐</span>
+        {% if can_manage %}
+        <form method="post" action="{% url 'chores:decide_redemption' r.pk %}" class="flex gap-2">{% csrf_token %}
+          <button name="decision" value="approve" class="rounded-lg bg-green-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-700">Approve</button>
+          <button name="decision" value="deny" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Not now</button>
+        </form>
+        {% else %}
+        <span class="text-xs text-amber-700">Waiting</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <!-- Balances -->
+  <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {% for card in cards %}
+    <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm" data-testid="star-card" data-member="{{ card.member.name }}">
+      <div class="flex items-center gap-3">
+        <span class="flex h-11 w-11 items-center justify-center rounded-full text-lg font-semibold text-white" style="background-color: {{ card.member.color|default:'#64748B' }}" aria-hidden="true">
+          {% if card.member.emoji %}{{ card.member.emoji }}{% else %}{{ card.member.initial }}{% endif %}
+        </span>
+        <div class="flex-1">
+          <p class="font-semibold text-gray-900">{{ card.member.name }}</p>
+          {% if card.owed is not None %}<p class="text-xs text-gray-500" data-testid="star-owed">${{ card.owed }} in allowance</p>{% endif %}
+        </div>
+        <p class="text-3xl font-bold {% if card.balance < 0 %}text-red-600{% else %}text-amber-500{% endif %}" data-testid="star-balance">⭐ {{ card.balance }}</p>
+      </div>
+      {% if card.available != card.balance %}<p class="mt-2 text-xs text-gray-500">{{ card.available }} free to spend; the rest is waiting on a request.</p>{% endif %}
+
+      {% if can_manage %}
+      <details class="mt-4 text-sm">
+        <summary class="cursor-pointer font-medium text-brand-terracotta">Add or take away stars{% if allowance_per_star is not None %} · pay allowance{% endif %}</summary>
+        <form method="post" action="{% url 'chores:adjust_stars' card.member.pk %}" class="mt-3 flex flex-wrap gap-2">{% csrf_token %}
+          <input type="number" name="amount" placeholder="+5 or -2" required class="w-24 rounded-lg border border-gray-300 px-2 py-1.5 text-sm" aria-label="Stars for {{ card.member.name }}">
+          <input type="text" name="note" placeholder="Why (optional)" maxlength="200" class="min-w-0 flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+          <button class="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white">Save</button>
+        </form>
+        {% if allowance_per_star is not None and card.available > 0 %}
+        <form method="post" action="{% url 'chores:pay_out' card.member.pk %}" class="mt-2"
+              onsubmit="return confirm('Pay {{ card.member.name }} ${{ card.owed }} and clear their {{ card.available }} stars?');">{% csrf_token %}
+          <button class="rounded-lg border border-green-300 px-3 py-1.5 text-sm font-medium text-green-700 hover:bg-green-50">Mark allowance paid</button>
+        </form>
+        {% endif %}
+      </details>
+      {% endif %}
+    </div>
+    {% empty %}
+    <p class="text-sm text-gray-500">Stars show up here once someone has chores.</p>
+    {% endfor %}
+  </section>
+
+  <!-- Rewards -->
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-testid="rewards">
+    <h2 class="mb-4 text-sm font-semibold uppercase tracking-wider text-gray-500">Rewards</h2>
+    {% if rewards %}
+    <ul class="divide-y divide-gray-100">
+      {% for reward in rewards %}
+      <li class="flex flex-wrap items-center gap-3 py-3" data-testid="reward" data-reward="{{ reward.title }}">
+        <span class="text-2xl" aria-hidden="true">{{ reward.emoji|default:"🎁" }}</span>
+        <span class="min-w-0 flex-1 font-medium text-gray-900">{{ reward.title }}</span>
+        <span class="font-semibold text-amber-600">{{ reward.cost }} ⭐</span>
+        {% for card in cards %}{% if card.can_request %}
+        <form method="post" action="{% url 'chores:request_reward' reward.pk %}">{% csrf_token %}
+          <input type="hidden" name="member" value="{{ card.member.pk }}">
+          <button {% if card.available < reward.cost %}disabled title="Not enough stars yet"{% endif %}
+                  class="rounded-lg px-3 py-1.5 text-sm font-semibold
+                         {% if card.available < reward.cost %}bg-gray-100 text-gray-400{% else %}bg-amber-500 text-white hover:bg-amber-600{% endif %}">
+            {% if can_manage %}Give to {{ card.member.name }}{% else %}Ask for it{% endif %}
+          </button>
+        </form>
+        {% endif %}{% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-sm text-gray-500">No rewards yet.{% if can_manage %} <a href="{% url 'chores:reward_create' %}" class="font-medium text-brand-terracotta">Add one</a>, like "Pick the movie" for 10 stars.{% endif %}</p>
+    {% endif %}
+    {% if can_manage and all_rewards %}
+    <details class="mt-4 text-sm">
+      <summary class="cursor-pointer font-medium text-gray-600">Edit rewards</summary>
+      <ul class="mt-2 space-y-1">
+        {% for reward in all_rewards %}
+        <li class="flex items-center gap-3">
+          <span class="flex-1">{{ reward.emoji }} {{ reward.title }} · {{ reward.cost }} ⭐{% if not reward.is_active %} (hidden){% endif %}</span>
+          <a href="{% url 'chores:reward_update' reward.pk %}" class="text-brand-terracotta">Edit</a>
+          <a href="{% url 'chores:reward_delete' reward.pk %}" class="text-red-500">Delete</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </section>
+
+  {% if can_manage %}
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-2 text-sm font-semibold uppercase tracking-wider text-gray-500">Allowance</h2>
+    <p class="mb-3 text-sm text-gray-600">Give each star a money value to keep a running total of allowance owed. Leave it blank to keep stars just for rewards.</p>
+    <form method="post" action="{% url 'chores:allowance_settings' %}" class="flex flex-wrap items-center gap-2">{% csrf_token %}
+      <label for="allowance" class="text-sm text-gray-700">$ per star</label>
+      <input id="allowance" name="allowance_per_star" inputmode="decimal" placeholder="0.25"
+             value="{{ allowance_per_star|default_if_none:'' }}" class="w-24 rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+      <button class="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white">Save</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden" data-testid="star-ledger">
+    <h2 class="px-6 pt-6 text-sm font-semibold uppercase tracking-wider text-gray-500">{% if can_manage %}Recent stars{% else %}My stars{% endif %}</h2>
+    <ul class="mt-3 divide-y divide-gray-100 text-sm">
+      {% for e in ledger %}
+      <li class="flex flex-wrap items-center gap-3 px-6 py-2.5">
+        <span class="w-14 font-semibold {% if e.amount < 0 %}text-red-600{% else %}text-amber-600{% endif %}">{% if e.amount > 0 %}+{% endif %}{{ e.amount }} ⭐</span>
+        <span class="flex-1"><strong class="font-medium">{{ e.member.name }}</strong> · {{ e.get_kind_display }}{% if e.note %}: {{ e.note }}{% endif %}</span>
+        <span class="text-gray-500">{{ e.created_at|date:"M j" }}</span>
+      </li>
+      {% empty %}
+      <li class="px-6 py-4 text-gray-500">No stars yet. Tick off chores to earn them.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}
