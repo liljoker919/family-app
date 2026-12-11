@@ -73,6 +73,13 @@ class StudentAccessMiddleware:
         "school:assignment_delete",
         "calendar_events:calendar",
         "calendar_events:events_json",
+        # #448 — Lists: see every list, add items and tick checklist items
+        # off. Creating, renaming, reordering, resetting or deleting lists,
+        # and editing or deleting items, stay parent-only.
+        "shopping:list",
+        "shopping:list_detail",
+        "shopping:item_create",
+        "shopping:item_toggle",
     }
 
     def __init__(self, get_response):

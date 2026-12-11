@@ -194,6 +194,7 @@ def test_kid_login_lands_on_agenda_and_ticks_off_work(live_server, browser, make
         expect(nav.get_by_role("link", name="My Agenda")).to_be_visible()
         expect(nav.get_by_role("link", name="Vehicles")).to_have_count(0)
         expect(nav.get_by_role("link", name="Tasks")).to_have_count(0)
+        expect(nav.get_by_role("link", name="Lists")).to_be_visible()  # #448
 
         for parent_page in ["/vehicles/", "/tasks/", "/family/", "/profile/"]:
             kid.goto(f"{live_server.url}{parent_page}")
