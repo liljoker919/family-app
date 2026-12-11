@@ -85,6 +85,9 @@ class StudentAccessMiddleware:
         "chores:chart",
         "chores:week",
         "chores:toggle",
+        # #430 — see everyone's stars, ask for a reward with their own.
+        "chores:stars",
+        "chores:request_reward",
     }
 
     def __init__(self, get_response):

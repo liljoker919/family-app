@@ -13,4 +13,14 @@ urlpatterns = [
     path("manage/<int:pk>/edit/", views.ChoreUpdateView.as_view(), name="chore_update"),
     path("manage/<int:pk>/delete/", views.ChoreDeleteView.as_view(), name="chore_delete"),
     path("history/", views.ChoreHistoryView.as_view(), name="history"),
+    # #430 — stars & rewards
+    path("stars/", views.StarsView.as_view(), name="stars"),
+    path("stars/rewards/<int:pk>/ask/", views.request_reward, name="request_reward"),
+    path("stars/requests/<int:pk>/decide/", views.decide_redemption, name="decide_redemption"),
+    path("stars/members/<int:member_pk>/adjust/", views.adjust_stars, name="adjust_stars"),
+    path("stars/members/<int:member_pk>/pay-out/", views.pay_out, name="pay_out"),
+    path("stars/allowance/", views.allowance_settings, name="allowance_settings"),
+    path("stars/rewards/new/", views.RewardCreateView.as_view(), name="reward_create"),
+    path("stars/rewards/<int:pk>/edit/", views.RewardUpdateView.as_view(), name="reward_update"),
+    path("stars/rewards/<int:pk>/delete/", views.RewardDeleteView.as_view(), name="reward_delete"),
 ]

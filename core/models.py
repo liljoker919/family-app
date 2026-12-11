@@ -36,6 +36,9 @@ class FamilyAccount(models.Model):
         default=True,
         help_text="Send the account owner a weekly email summarizing overdue tasks and upcoming maintenance (#384).",
     )
+    # #430 — optional money value of one star, for kids' allowance. Blank
+    # means stars are just stars.
+    allowance_per_star = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

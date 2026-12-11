@@ -20,7 +20,7 @@
       <div class="min-w-0 flex-1">
         <p class="font-semibold text-gray-900">{{ chore.title }}{% if not chore.is_active %} <span class="text-xs font-normal text-gray-500">(paused)</span>{% endif %}</p>
         <p class="text-sm text-gray-500">
-          {{ chore.schedule_label }} ·
+          {{ chore.schedule_label }} ·{% if chore.stars %} {{ chore.stars }} ⭐ ·{% endif %}
           {% for m in chore.assignees.all %}{{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
         </p>
       </div>

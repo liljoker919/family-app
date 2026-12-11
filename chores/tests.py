@@ -180,6 +180,7 @@ class ParentChoreFlowTest(ChoreFamilyMixin, TestCase):
         names = zipfile.ZipFile(io.BytesIO(export.content)).namelist()
         self.assertIn("chores.csv", names)
         self.assertIn("chore_completions.csv", names)
+        self.assertIn("stars.csv", names)
 
 
 class KidChoreTest(ChoreFamilyMixin, TestCase):

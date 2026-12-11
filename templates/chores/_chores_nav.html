@@ -3,4 +3,6 @@
      class="rounded-md px-3 py-1.5 font-medium {% if request.resolver_match.url_name == 'chart' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Day</a>
   <a href="{% url 'chores:week' %}" data-testid="chores-week-tab"
      class="rounded-md px-3 py-1.5 font-medium {% if request.resolver_match.url_name == 'week' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">Week</a>
+  <a href="{% url 'chores:stars' %}" data-testid="chores-stars-tab"
+     class="rounded-md px-3 py-1.5 font-medium {% if request.resolver_match.url_name == 'stars' %}bg-gray-900 text-white{% else %}text-gray-600 hover:bg-gray-100{% endif %}">⭐ Stars</a>
 </div>
