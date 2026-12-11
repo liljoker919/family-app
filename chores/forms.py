@@ -3,7 +3,7 @@ from django import forms
 from calendar_events.recurrence import WEEKDAY_CODES
 from core.models import FamilyMember
 
-from .models import Chore, Reward
+from .models import Chore, Reward, Routine, RoutineStep
 
 _INPUT = ("block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm "
           "focus:border-brand-terracotta focus:outline-none focus:ring-1 focus:ring-brand-terracotta")
@@ -83,3 +83,91 @@ class RewardForm(forms.ModelForm):
         if cost < 1:
             raise forms.ValidationError("A reward costs at least 1 star.")
         return cost
+
+
+def parse_steps(text):
+    """One step per line; a leading emoji ("🪥 Brush teeth") becomes the icon."""
+    steps = []
+    for line in (text or "").splitlines():
+        line = line.strip().lstrip("-*•").strip()
+        if not line:
+            continue
+        emoji, title = "", line
+        first, _, rest = line.partition(" ")
+        if rest.strip() and len(first) <= 8 and not any(ch.isalnum() for ch in first):
+            emoji, title = first, rest.strip()
+        steps.append((emoji, title[:100]))
+    return steps
+
+
+class RoutineForm(forms.ModelForm):
+    weekdays = forms.MultipleChoiceField(
+        choices=WEEKDAY_CHOICES, widget=forms.CheckboxSelectMultiple, required=False, label="Days",
+        help_text="Leave all unticked for every day.",
+    )
+    steps = forms.CharField(
+        label="Steps", widget=forms.Textarea(attrs={
+            "class": _INPUT, "rows": 7, "placeholder": "🛁 Bath\n🪥 Brush teeth\n👕 Pajamas on\n📖 Story"}),
+        help_text="One step per line, in order. Start a line with an emoji to give it an icon.",
+    )
+
+    class Meta:
+        model = Routine
+        fields = ["title", "emoji", "member", "time_of_day", "weekdays", "celebrate", "is_active"]
+        labels = {"title": "Routine", "member": "Whose routine", "time_of_day": "When",
+                  "celebrate": "Celebrate when every step is done", "is_active": "Show it"}
+        widgets = {
+            "title": forms.TextInput(attrs={"class": _INPUT, "placeholder": "e.g. Bedtime"}),
+            "emoji": forms.TextInput(attrs={"class": _INPUT, "placeholder": "🌙", "maxlength": 8}),
+            "member": forms.RadioSelect,
+            "time_of_day": forms.RadioSelect,
+        }
+
+    def __init__(self, *args, account=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["member"].queryset = (
+            FamilyMember.objects.filter(account=account).order_by("sort_order", "id")
+            if account else FamilyMember.objects.none()
+        )
+        self.fields["member"].empty_label = None
+        self.fields["member"].label_from_instance = lambda m: f"{m.emoji} {m.name}".strip()
+        if self.instance.pk:
+            self.fields["weekdays"].initial = self.instance.weekdays
+            self.fields["steps"].initial = "\n".join(str(s) for s in self.instance.steps.all())
+
+    def clean_steps(self):
+        steps = parse_steps(self.cleaned_data.get("steps"))
+        if not steps:
+            raise forms.ValidationError("Add at least one step.")
+        if len(steps) > 30:
+            raise forms.ValidationError("That's a lot of steps — keep it to 30 or fewer.")
+        return steps
+
+    def clean_weekdays(self):
+        days = self.cleaned_data.get("weekdays") or []
+        return [] if len(days) == 7 else days
+
+    def save(self, commit=True):
+        self.instance.weekdays = self.cleaned_data.get("weekdays") or []
+        routine = super().save(commit=commit)
+        if commit:
+            self.save_steps(routine)
+        return routine
+
+    def save_steps(self, routine):
+        """Keep steps whose title didn't change (so today's ticks survive an
+        edit), add new ones, drop removed ones, and store the new order."""
+        existing = {}
+        for step in routine.steps.all():
+            existing.setdefault(step.title.lower(), []).append(step)
+        keep = []
+        for order, (emoji, title) in enumerate(self.cleaned_data["steps"]):
+            matches = existing.get(title.lower())
+            if matches:
+                step = matches.pop(0)
+                step.title, step.emoji, step.sort_order = title, emoji, order
+                step.save(update_fields=["title", "emoji", "sort_order"])
+            else:
+                step = RoutineStep.objects.create(routine=routine, title=title, emoji=emoji, sort_order=order)
+            keep.append(step.pk)
+        routine.steps.exclude(pk__in=keep).delete()

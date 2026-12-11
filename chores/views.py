@@ -368,3 +368,125 @@ class RewardDeleteView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnly
     model = Reward
     template_name = "chores/reward_confirm_delete.html"
     success_url = reverse_lazy("chores:stars")
+
+
+# ── Routines (#429) ───────────────────────────────────────────────────────
+
+from .forms import RoutineForm  # noqa: E402
+from .models import Routine, RoutineStep, RoutineStepCompletion  # noqa: E402
+
+
+def _routine_card(request, routine, day, done_ids):
+    steps = [{"step": s, "done": s.pk in done_ids} for s in routine.steps.all()]
+    done_count = sum(1 for s in steps if s["done"])
+    return {
+        "routine": routine, "steps": steps, "done_count": done_count, "total": len(steps),
+        "all_done": bool(steps) and done_count == len(steps),
+        "can_tick": tick_allowed(request, routine.member, day),
+    }
+
+
+def _done_step_ids(routines, day):
+    return set(RoutineStepCompletion.objects.filter(
+        step__routine__in=routines, date=day).values_list("step_id", flat=True))
+
+
+class RoutinesView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
+    """Today's routines, opened on the part of the day it is now."""
+
+    template_name = "chores/routines.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        now_period = Routine.period_at(timezone.localtime())
+        period = self.request.GET.get("period")
+        if period not in dict(Routine.TIME_CHOICES):
+            period = now_period
+        routines = [r for r in Routine.objects.filter(account=self.request.account, is_active=True)
+                    .select_related("member").prefetch_related("steps") if r.is_due_on(today)]
+        done_ids = _done_step_ids(routines, today)
+        counts = {key: 0 for key, _ in Routine.TIME_CHOICES}
+        for r in routines:
+            counts[r.time_of_day] += 1
+        context.update(
+            today=today, period=period, now_period=now_period,
+            periods=[{"key": k, "label": label, "emoji": Routine.TIME_EMOJI[k], "count": counts[k]}
+                     for k, label in Routine.TIME_CHOICES],
+            cards=[_routine_card(self.request, r, today, done_ids) for r in routines if r.time_of_day == period],
+            can_manage=can_manage(self.request),
+            has_routines=Routine.objects.filter(account=self.request.account).exists(),
+        )
+        return context
+
+
+@require_POST
+def toggle_step(request, pk):
+    """Tick or untick one routine step for today. Steps reset daily, so
+    there's no other day to tick."""
+    if not request.user.is_authenticated or not request.account:
+        raise Http404
+    if not request.account.has_family_access:
+        return redirect("core:upgrade_required")
+    step = get_object_or_404(RoutineStep.objects.select_related("routine__member"), pk=pk,
+                             routine__account=request.account)
+    routine = step.routine
+    today = timezone.localdate()
+    if not routine.is_due_on(today):
+        raise Http404
+    if not tick_allowed(request, routine.member, today):
+        raise PermissionDenied("You can only tick off your own routine.")
+
+    if request.POST.get("done") == "1":
+        RoutineStepCompletion.objects.get_or_create(step=step, date=today, defaults={"completed_by": request.user})
+    else:
+        RoutineStepCompletion.objects.filter(step=step, date=today).delete()
+
+    if request.headers.get("HX-Request"):
+        card = _routine_card(request, routine, today, _done_step_ids([routine], today))
+        card["just_finished"] = card["all_done"] and request.POST.get("done") == "1"
+        return render(request, "chores/_routine.html", {"card": card})
+    back = reverse("chores:routines") + f"?period={routine.time_of_day}"
+    return redirect(back)
+
+
+class RoutineListView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountScopedMixin, ListView):
+    model = Routine
+    template_name = "chores/routine_list.html"
+    context_object_name = "routines"
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("member").prefetch_related("steps")
+
+
+class _RoutineFormMixin:
+    model = Routine
+    form_class = RoutineForm
+    template_name = "chores/routine_form.html"
+    success_url = reverse_lazy("chores:routine_manage")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["account"] = self.request.account
+        return kwargs
+
+
+class RoutineCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountStampMixin,
+                        _RoutineFormMixin, CreateView):
+    def get_initial(self):
+        initial = super().get_initial()
+        if self.request.GET.get("when") in dict(Routine.TIME_CHOICES):
+            initial["time_of_day"] = self.request.GET["when"]
+        return initial
+
+
+class RoutineUpdateView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountScopedMixin,
+                        _RoutineFormMixin, UpdateView):
+    pass
+
+
+class RoutineDeleteView(LoginRequiredMixin, SubscriptionRequiredMixin, ParentOnlyMixin, AccountScopedMixin,
+                        DeleteView):
+    model = Routine
+    template_name = "chores/routine_confirm_delete.html"
+    success_url = reverse_lazy("chores:routine_manage")

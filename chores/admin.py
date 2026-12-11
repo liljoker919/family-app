@@ -39,3 +39,20 @@ class StarEntryAdmin(admin.ModelAdmin):
     list_display = ["member", "amount", "kind", "note", "created_at"]
     list_filter = ["kind"]
     raw_id_fields = ["member", "completion", "redemption", "created_by"]
+
+
+from .models import Routine, RoutineStep  # noqa: E402
+
+
+class RoutineStepInline(admin.TabularInline):
+    model = RoutineStep
+    extra = 0
+
+
+@admin.register(Routine)
+class RoutineAdmin(admin.ModelAdmin):
+    list_display = ["title", "member", "account", "time_of_day", "is_active"]
+    list_filter = ["time_of_day", "is_active"]
+    search_fields = ["title", "account__name"]
+    raw_id_fields = ["member"]
+    inlines = [RoutineStepInline]

@@ -23,4 +23,11 @@ urlpatterns = [
     path("stars/rewards/new/", views.RewardCreateView.as_view(), name="reward_create"),
     path("stars/rewards/<int:pk>/edit/", views.RewardUpdateView.as_view(), name="reward_update"),
     path("stars/rewards/<int:pk>/delete/", views.RewardDeleteView.as_view(), name="reward_delete"),
+    # #429 — routines
+    path("routines/", views.RoutinesView.as_view(), name="routines"),
+    path("routines/steps/<int:pk>/tick/", views.toggle_step, name="toggle_step"),
+    path("routines/manage/", views.RoutineListView.as_view(), name="routine_manage"),
+    path("routines/manage/new/", views.RoutineCreateView.as_view(), name="routine_create"),
+    path("routines/manage/<int:pk>/edit/", views.RoutineUpdateView.as_view(), name="routine_update"),
+    path("routines/manage/<int:pk>/delete/", views.RoutineDeleteView.as_view(), name="routine_delete"),
 ]

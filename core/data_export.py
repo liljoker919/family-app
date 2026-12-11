@@ -2,7 +2,8 @@ import csv
 import io
 import zipfile
 
-from chores.models import Chore, ChoreCompletion, Redemption, Reward, StarEntry
+from chores.models import (Chore, ChoreCompletion, Redemption, Reward, Routine, RoutineStep,
+                           RoutineStepCompletion, StarEntry)
 from cookbook.models import Ingredient, Recipe, RecipeStep
 from property.models import MaintenanceProject, Property
 from shopping.models import ShoppingItem, ShoppingList
@@ -185,5 +186,14 @@ def build_export_zip(account):
             Redemption.objects.filter(account=account)))
         zf.writestr("stars.csv", _csv_bytes(
             ["id", "member_id", "amount", "kind", "note", "created_at"], StarEntry.objects.filter(account=account)))
+        # #429 — routines
+        zf.writestr("routines.csv", _csv_bytes(
+            ["id", "member_id", "title", "emoji", "time_of_day", "weekdays", "celebrate", "is_active", "created_at"],
+            Routine.objects.filter(account=account)))
+        zf.writestr("routine_steps.csv", _csv_bytes(
+            ["id", "routine_id", "title", "emoji", "sort_order"], RoutineStep.objects.filter(routine__account=account)))
+        zf.writestr("routine_step_completions.csv", _csv_bytes(
+            ["id", "step_id", "date", "completed_at", "completed_by_id"],
+            RoutineStepCompletion.objects.filter(step__routine__account=account)))
 
     return buf.getvalue()

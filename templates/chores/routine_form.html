@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit routine{% else %}New routine{% endif %} — Hey Famly{% endblock %}
+{% block page_title %}{% if object %}Edit Routine{% else %}New Routine{% endif %}{% endblock %}
+
+{% block content %}
+<form method="post" class="max-w-xl space-y-5 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_6rem]">
+    <div>
+      <label for="id_title" class="block text-sm font-medium text-gray-700">{{ form.title.label }}</label>
+      {{ form.title }}{% for e in form.title.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}
+    </div>
+    <div>
+      <label for="id_emoji" class="block text-sm font-medium text-gray-700">Emoji</label>
+      {{ form.emoji }}
+    </div>
+  </div>
+
+  <fieldset>
+    <legend class="text-sm font-medium text-gray-700">{{ form.member.label }}</legend>
+    <div class="mt-2 flex flex-wrap gap-2">
+      {% for radio in form.member %}
+      <label class="inline-flex items-center gap-2 rounded-full border border-gray-300 px-3 py-1.5 text-sm">{{ radio.tag }} {{ radio.choice_label }}</label>
+      {% endfor %}
+    </div>
+    {% for e in form.member.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}
+    <p class="mt-1 text-xs text-gray-500">Missing someone? Add them on the <a href="{% url 'core:member_list' %}" class="text-brand-terracotta">Family page</a>.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend class="text-sm font-medium text-gray-700">{{ form.time_of_day.label }}</legend>
+    <div class="mt-2 flex flex-wrap gap-2 text-sm">
+      {% for radio in form.time_of_day %}<label class="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+    </div>
+    <p class="mt-1 text-xs text-gray-500">Routines open on the right one by themselves: morning until 11am, after school until 5pm, then bedtime.</p>
+  </fieldset>
+
+  <div>
+    <label for="id_steps" class="block text-sm font-medium text-gray-700">{{ form.steps.label }}</label>
+    {{ form.steps }}{% for e in form.steps.errors %}<p class="mt-1 text-xs text-red-600">{{ e }}</p>{% endfor %}
+    <p class="mt-1 text-xs text-gray-500">{{ form.steps.help_text }}</p>
+  </div>
+
+  <fieldset>
+    <legend class="text-sm font-medium text-gray-700">{{ form.weekdays.label }}</legend>
+    <div class="mt-2 flex flex-wrap gap-2">
+      {% for box in form.weekdays %}<label class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1 text-sm">{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}
+    </div>
+    <p class="mt-1 text-xs text-gray-500">{{ form.weekdays.help_text }}</p>
+  </fieldset>
+
+  <label class="flex items-center gap-2 text-sm text-gray-700">{{ form.celebrate }} {{ form.celebrate.label }} 🎉</label>
+  <label class="flex items-center gap-2 text-sm text-gray-700">{{ form.is_active }} {{ form.is_active.label }}</label>
+
+  <div class="flex gap-3">
+    <button type="submit" class="rounded-lg bg-brand-terracotta px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">Save</button>
+    <a href="{% url 'chores:routine_manage' %}" class="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</a>
+  </div>
+</form>
+{% endblock %}
