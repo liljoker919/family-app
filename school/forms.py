@@ -93,3 +93,7 @@ class GiveAccessForm(_UsernamePasswordMixin, forms.Form):
         label="Confirm password",
         widget=forms.PasswordInput(attrs={"class": _INPUT}),
     )
+    consent = forms.BooleanField(
+        required=True,
+        error_messages={"required": "Please tick the box to agree before creating a login."},
+    )

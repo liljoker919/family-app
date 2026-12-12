@@ -177,6 +177,8 @@ def test_kid_login_lands_on_agenda_and_ticks_off_work(live_server, browser, make
     page.fill("input[name=username]", "leo_kid")
     page.fill("input[name=password1]", DEFAULT_PASSWORD)
     page.fill("input[name=password2]", DEFAULT_PASSWORD)
+    expect(page.locator("[data-testid=kid-consent-notice]")).to_contain_text("never")
+    page.check("[data-testid=kid-consent-checkbox]")
     page.get_by_role("button", name="Give Access").click()
     expect(page.get_by_text("can log in as")).to_be_visible()
 

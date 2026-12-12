@@ -55,7 +55,7 @@
       {{ student.name }} can log in as <strong>{{ student.user.username }}</strong>.
     </p>
     <form method="post" action="{% url 'school:revoke_access' student.pk %}"
-          onsubmit="return confirm('Revoke {{ student.name }}\'s login? Their assignments and history are kept.');">
+          onsubmit="return confirm('Revoke {{ student.name }}\'s login? They\'re signed out and can\'t sign in again. What they entered stays in your family account until you delete it.');">
       {% csrf_token %}
       <button type="submit"
               class="inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
@@ -82,6 +82,18 @@
         <label class="block text-xs font-medium text-gray-500 mb-1">Confirm password</label>
         <input type="password" name="password2" required
                class="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+      </div>
+      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-gray-700" data-testid="kid-consent-notice">
+        <p class="font-medium text-gray-900">Before you create {{ student.name }}'s login</p>
+        <p class="mt-1">When {{ student.name }} uses this login, Hey Famly stores the username you choose and what they enter or tick off:
+          schoolwork, list items, chores, routine steps and reward requests. We use it only to run your family's account. It's never
+          shown outside your family, sold, used for ads, or used to train AI. We don't ask {{ student.name }} for an email or phone number.
+          You can see, change or delete it any time, and revoking the login here stops any more being collected.
+          <a href="{% url 'core:privacy_policy' %}#children" target="_blank" class="font-medium text-brand-terracotta hover:underline">Read the full children's privacy section ↗</a></p>
+        <label class="mt-2 flex items-start gap-2">
+          <input type="checkbox" name="consent" value="on" required class="mt-0.5" data-testid="kid-consent-checkbox">
+          <span>I'm {{ student.name }}'s parent or legal guardian, and I agree to Hey Famly collecting and using their information as described.</span>
+        </label>
       </div>
       <button type="submit"
               class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover transition-colors">

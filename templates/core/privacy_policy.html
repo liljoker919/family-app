@@ -29,7 +29,7 @@
 
   <main class="mx-auto max-w-3xl px-6 py-12">
     <h1 class="text-3xl font-bold text-gray-900">Privacy Policy</h1>
-    <p class="mt-2 text-sm text-gray-500">Last updated: July 20, 2026</p>
+    <p class="mt-2 text-sm text-gray-500">Last updated: December 12, 2026</p>
 
     <div class="mt-10 space-y-8 text-gray-700 leading-relaxed">
 
@@ -41,14 +41,15 @@
         <h2 class="text-lg font-semibold text-gray-900 mb-2">Information we collect</h2>
         <p><strong>Account information.</strong> Name, email address, username, and password (stored as a salted hash — we never store or can see your plain-text password).</p>
         <p><strong>Family account information.</strong> Your family account's name, subscription tier, and billing status.</p>
-        <p><strong>Content you provide.</strong> The information you or other members of your family account enter to use the service: vehicles and service records, home maintenance projects, calendar events (including any external Google/Outlook calendar feed URLs you choose to connect), vacations and itineraries, recipes and ingredients, shopping lists, and tasks.</p>
+        <p><strong>Content you provide.</strong> The information you or other members of your family account enter to use the service: calendar events (including any external Google/Outlook calendar feed URLs you choose to connect), tasks, lists, recipes and meal plans, family members, school information and coursework, chores, routines, stars and rewards, vehicles and service records, home maintenance projects, and vacations, reservations and itineraries.</p>
+        <p><strong>Kid logins.</strong> If a parent creates a login for their child, we also collect what that child enters. See <a href="#children" {A}>Children's privacy</a>.</p>
         <p><strong>Payment information.</strong> If you subscribe to a paid plan, our payment processor (Stripe) collects your payment card details directly — we never receive or store your full card number.</p>
         <p><strong>Technical information.</strong> Standard web server logs (IP address, browser type, pages requested) and error reports (see "Sub-processors" below).</p>
       </section>
 
       <section>
         <h2 class="text-lg font-semibold text-gray-900 mb-2">How we use your information</h2>
-        <p>We use your information solely to provide and operate the service: to authenticate you, scope your data to your family account (other families can never see it), process subscription payments, send transactional email (invitations, payment notices), and diagnose technical problems. We do not sell your personal information, and we do not use your content to train any AI/ML models.</p>
+        <p>We use your information solely to provide and operate the service: to authenticate you, scope your data to your family account (other families can never see it), process subscription payments, send email (invitations, payment notices, and a weekly summary of the family's week, including kids' schoolwork, to the adults in the family), and diagnose technical problems. We do not sell your personal information, and we do not use your content to train any AI/ML models.</p>
       </section>
 
       <section>
@@ -57,8 +58,8 @@
         <ul class="list-disc pl-6 space-y-1 mt-2">
           <li><strong>Stripe</strong> — payment processing and subscription billing. Stripe receives your payment details and billing email; we do not.</li>
           <li><strong>Amazon Web Services (Lightsail, S3)</strong> — application hosting and encrypted database backups.</li>
-          <li><strong>Amazon SES</strong> — delivery of transactional email (account invitations, payment-failure notices).</li>
-          <li><strong>Sentry</strong> — error monitoring, so we can find and fix bugs. Sentry is configured not to collect personally identifiable information.</li>
+          <li><strong>Amazon SES</strong> — email delivery (account invitations, payment notices, the weekly summary email).</li>
+          <li><strong>Sentry</strong> — error monitoring, so we can find and fix bugs. When something breaks, Sentry receives the technical details of the error (the page address and where in our code it failed). It's configured not to receive cookies, IP addresses, user details, form contents or the data on the page.</li>
         </ul>
         <p class="mt-2">We do not share your information with data brokers or advertisers, and we do not run advertising on Hey Famly.</p>
       </section>
@@ -71,7 +72,8 @@
 
       <section>
         <h2 class="text-lg font-semibold text-gray-900 mb-2">Data retention and deletion</h2>
-        <p>We retain your information for as long as your account is active. Account owners can export a copy of their data or permanently delete their account and all its data at any time from the Profile page. If you need help with either, email us at <a href="mailto:cnickerson@oakcitysoftwaresolutions.com" class="text-brand-terracotta hover:underline">cnickerson@oakcitysoftwaresolutions.com</a>.</p>
+        <p>We keep your information for as long as your family account exists, because we need it to run the features you use. Account owners can export a copy of their data or permanently delete their account and all its data at any time from the Profile page. If you need help with either, email us at <a href="mailto:cnickerson@oakcitysoftwaresolutions.com" class="text-brand-terracotta hover:underline">cnickerson@oakcitysoftwaresolutions.com</a>.</p>
+        <p class="mt-2">When something is deleted, it's removed from the live service right away. It can remain in our encrypted database backups for up to 30 days, after which those backups are deleted. Web server logs are kept for no more than 30 days.</p>
       </section>
 
       <section>
@@ -80,8 +82,29 @@
       </section>
 
       <section>
-        <h2 class="text-lg font-semibold text-gray-900 mb-2">Children's privacy</h2>
-        <p>Hey Famly is intended for use by adults managing a household. It is not directed to children under 13, and we do not knowingly collect personal information directly from children under 13. A parent or guardian may assign tasks or list a family member by name within their own account.</p>
+        <h2 id="children" class="text-lg font-semibold text-gray-900 mb-2">Children's privacy</h2>
+        <p><strong>Hey Famly is for parents and guardians.</strong> Only an adult can create a family account. We don't let children sign up on their own, and we don't knowingly collect personal information from a child under 13 without a parent's consent. We treat every kid login the way this section describes, whatever the child's age.</p>
+        <p class="mt-2"><strong>Kid logins and consent.</strong> On the Family plan, a parent or guardian can give their child their own login. The parent creates it from inside their own signed-in account, choosing a username and password for the child. Before the login is created, the parent sees a short notice about what we collect and must confirm they're the child's parent or guardian and agree. We record who agreed, when, and to which version of this policy. We don't ask a child for an email address, phone number or any other contact details.</p>
+        <p class="mt-2"><strong>What we collect when a child uses their login:</strong></p>
+        <ul class="list-disc pl-6 space-y-1 mt-1">
+          <li>The username and password the parent chose. We store only a salted hash of the password.</li>
+          <li>What the child enters or taps in the parts of Hey Famly open to them: school assignments and their notes, items added to family lists, chores and routine steps they tick off, and rewards they ask for.</li>
+          <li>Web server logs (IP address, browser type, pages requested) and a session cookie that keeps them signed in. We don't run any analytics while a child is signed in.</li>
+        </ul>
+        <p class="mt-2">A parent may also enter information about a child, with or without a login, such as the child's name, school, grade, coursework, chores and routines. That's part of the parent's family account content.</p>
+        <p class="mt-2"><strong>How we use it.</strong> Only to run the features the family uses: to sign the child in, show the family's calendar, lists, chores, routines and schoolwork, record what they've done, and include their schoolwork in the weekly summary email sent to the adults in the family. We don't show advertising to anyone. We don't build profiles of children, sell their information, or use it to train AI models. Children can't make purchases, post anything publicly, or message anyone. Everything a child enters is visible only within their own family account.</p>
+        <p class="mt-2"><strong>Who we share it with.</strong> No one, except Amazon Web Services, which hosts Hey Famly, stores its backups and delivers its email, and Sentry's error reports as described above. We never send a child's information to Stripe, and we never send email to a child.</p>
+        <p class="mt-2"><strong>What a child can do.</strong> A child's login can only reach the parts of Hey Famly a parent allows. Kids can't change billing, invite people, or change other family members' things.</p>
+        <p class="mt-2"><strong>How long we keep it.</strong> We keep a child's information only to run the features their family uses, for as long as the family account exists. If a parent revokes a child's login, the login is deleted and nothing more is collected from the child. What the child already entered, like schoolwork or ticked-off chores, stays in the family account as family content until a parent deletes it or deletes the account. Deleted information is gone from the live service right away and from our backups within 30 days.</p>
+        <p class="mt-2"><strong>Parents are in control.</strong> At any time, a parent or guardian can:</p>
+        <ul class="list-disc pl-6 space-y-1 mt-1">
+          <li><strong>Review</strong> what their child has entered, in the app or by downloading the family's data from the Profile page.</li>
+          <li><strong>Change or remove</strong> anything their child entered.</li>
+          <li><strong>Stop further collection</strong> by revoking the child's login, from the same page where it was created (the child's page under School). This signs them out and they can't sign in again.</li>
+          <li><strong>Delete everything</strong> by deleting the family account from the Profile page, which permanently removes all of the family's data, including the child's.</li>
+          <li><strong>Ask us</strong> to do any of the above by emailing <a href="mailto:cnickerson@oakcitysoftwaresolutions.com" class="text-brand-terracotta hover:underline">cnickerson@oakcitysoftwaresolutions.com</a>. We'll respond promptly once we've confirmed you're the parent on that family account.</li>
+        </ul>
+        <p class="mt-2">If we learn we've collected a child's information without a parent's consent, we'll delete it promptly. If you believe that's happened, email us at the address above.</p>
       </section>
 
       <section>

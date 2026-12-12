@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -18,7 +19,7 @@ from core.mixins import (
     SubscriptionRequiredMixin,
     get_scoped_object_or_404,
 )
-from core.models import FamilyMembership
+from core.models import PRIVACY_POLICY_VERSION, FamilyMembership, KidLoginConsent
 
 from .forms import AssignmentForm, CourseForm, GiveAccessForm, StudentForm
 from .models import Assignment, Course, Student
@@ -77,11 +78,19 @@ class GiveAccessView(LoginRequiredMixin, SubscriptionRequiredMixin, View):
             return redirect("school:student_detail", pk=student.pk)
 
         data = form.cleaned_data
-        user = User.objects.create_user(username=data["username"], password=data["password1"])
-        FamilyMembership.objects.create(account=request.account, user=user, role="student")
         member = student.member
-        member.user = user
-        member.save(update_fields=["user"])
+        with transaction.atomic():
+            user = User.objects.create_user(username=data["username"], password=data["password1"])
+            FamilyMembership.objects.create(account=request.account, user=user, role="student")
+            member.user = user
+            member.save(update_fields=["user"])
+            # The parent ticked the children's-privacy notice; keep a record of who,
+            # when and which version (COPPA verifiable parental consent).
+            KidLoginConsent.objects.create(
+                account=request.account, member=member, kid_name=student.name, kid_username=user.username,
+                granted_by=request.user, granted_by_username=request.user.get_username(),
+                policy_version=PRIVACY_POLICY_VERSION,
+            )
         messages.success(request, f"Login access granted to {student.name}.")
         return redirect("school:student_detail", pk=student.pk)
 
