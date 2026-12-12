@@ -136,6 +136,18 @@ class ReservationCreateView(LoginRequiredMixin, SubscriptionRequiredMixin, Creat
         return reverse_lazy("vacations:vacation_detail", kwargs={"pk": self.kwargs["vacation_pk"]}) + "?tab=reservations"
 
 
+class ReservationDetailView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountScopedMixin, DetailView):
+    """Read-only view of one reservation (#470), opened from its trip card."""
+
+    model = Reservation
+    template_name = "vacations/reservation_detail.html"
+    context_object_name = "res"
+    account_lookup = "vacation__account"
+
+    def get_queryset(self):
+        return super().get_queryset().select_related("vacation")
+
+
 class ReservationUpdateView(LoginRequiredMixin, SubscriptionRequiredMixin, AccountScopedMixin, UpdateView):
     model = Reservation
     form_class = ReservationForm

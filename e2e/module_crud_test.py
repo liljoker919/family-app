@@ -326,6 +326,14 @@ def test_vacation_add_expense_reservation_delete(live_server, make_authenticated
     page.wait_for_url(f"{vacation_url}?tab=reservations")
     expect(page.get_by_text("Delta")).to_be_visible()
 
+    # #470 — clicking anywhere on the card opens the reservation.
+    page.locator("[data-testid=reservation-card]").click(position={"x": 400, "y": 30})
+    page.wait_for_url("**/vacations/reservations/*/")
+    expect(page.locator("[data-testid=confirmation-number]")).to_have_text("ABC123")
+    expect(page.locator("[data-testid=reservation-edit]")).to_be_visible()
+    page.get_by_role("link", name="← Summer Beach Trip 2026").click()
+    page.wait_for_url(f"{vacation_url}?tab=reservations")
+
     # The trip's own "Delete" (header action) is first in the DOM, ahead of
     # the expense/reservation rows' own "Delete" links.
     page.get_by_role("link", name="Delete", exact=True).first.click()

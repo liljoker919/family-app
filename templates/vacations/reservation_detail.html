@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}{{ res.display_title }} — {{ res.vacation.name }} — Hey Famly{% endblock %}
+{% block page_title %}Reservation{% endblock %}
+
+{% block header_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  <a href="{% url 'vacations:reservation_update' res.pk %}" data-testid="reservation-edit"
+     class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Edit</a>
+  <a href="{% url 'vacations:reservation_delete' res.pk %}" data-testid="reservation-delete"
+     class="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">Delete</a>
+</div>
+{% endblock %}
+
+{% block content %}
+{% with labels=res.field_config.labels %}
+<div class="max-w-2xl space-y-5">
+  <a href="{% url 'vacations:vacation_detail' res.vacation.pk %}?tab=reservations"
+     class="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700">← {{ res.vacation.name }}</a>
+
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-testid="reservation-detail">
+    <div class="flex flex-wrap items-center gap-3">
+      {% include "vacations/_reservation_badge.html" %}
+      <h2 class="text-xl font-semibold text-gray-900">{{ res.display_title }}</h2>
+      {% if res.property_name and res.provider %}<span class="text-sm text-gray-500">via {{ res.provider }}</span>{% endif %}
+    </div>
+
+    <div class="mt-5">
+      <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ labels.confirmation_number }}</p>
+      <div class="mt-1 flex flex-wrap items-center gap-2">
+        <span class="select-all rounded-lg bg-gray-100 px-3 py-1.5 font-mono text-lg font-semibold tracking-wide text-gray-900"
+              data-testid="confirmation-number">{{ res.confirmation_number }}</span>
+        <button type="button" data-copy="{{ res.confirmation_number }}" data-testid="copy-confirmation"
+                class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Copy</button>
+      </div>
+    </div>
+
+    <dl class="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ labels.departure_time }}</dt>
+        <dd class="mt-1 text-gray-900">{{ res.departure_time|date:"D, M j, Y" }}<br><span class="text-gray-600">{{ res.departure_time|date:"g:i A" }}</span></dd>
+      </div>
+      <div>
+        <dt class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ labels.arrival_time }}</dt>
+        <dd class="mt-1 text-gray-900">{{ res.arrival_time|date:"D, M j, Y" }}<br><span class="text-gray-600">{{ res.arrival_time|date:"g:i A" }}</span></dd>
+      </div>
+      {% for name, label, value in res.detail_rows %}
+      <div {% if name == 'address' or name == 'listing_url' %}class="sm:col-span-2"{% endif %}>
+        <dt class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ label }}</dt>
+        <dd class="mt-1 break-words text-gray-900">
+          {% if name == 'host_phone' %}<a href="tel:{{ value }}" class="text-teal-600 hover:text-teal-700">{{ value }}</a>
+          {% elif name == 'listing_url' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer" class="text-teal-600 hover:text-teal-700">View listing ↗</a>
+          {% elif name == 'address' %}{{ value }} · <a href="https://www.google.com/maps/search/?api=1&query={{ value|urlencode }}" target="_blank" rel="noopener noreferrer" class="text-teal-600 hover:text-teal-700">Map ↗</a>
+          {% else %}{{ value }}{% endif %}
+        </dd>
+      </div>
+      {% endfor %}
+    </dl>
+
+    {% if res.notes %}
+    <div class="mt-6">
+      <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ labels.notes }}</p>
+      <p class="mt-1 whitespace-pre-line text-gray-800">{{ res.notes }}</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endwith %}
+
+<script>
+  document.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(button.dataset.copy).then(function () {
+        button.textContent = 'Copied ✓';
+        setTimeout(function () { button.textContent = 'Copy'; }, 2000);
+      });
+    });
+  });
+</script>
+{% endblock %}
