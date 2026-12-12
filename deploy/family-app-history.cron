@@ -1,0 +1,4 @@
+# Installed to /etc/cron.d/family-app-history by deploy/setup.sh.
+# Nightly at 3:30am, after the 3am backup: delete change history older than 30 days
+# (Privacy Policy, docs/deploy/data-retention.md).
+30 3 * * * ec2-user /srv/family-app/deploy/clean-old-history.sh >> /var/log/family-app/history.log 2>&1

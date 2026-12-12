@@ -2499,13 +2499,23 @@ class FamilyMemberModelTestCase(TestCase):
         self.assertEqual(m.color, "#123456")
 
     def test_member_with_student_is_protected(self):
-        from django.db.models import ProtectedError  # noqa: PLC0415
+        from django.db.models import RestrictedError  # noqa: PLC0415
 
         from school.models import Student  # noqa: PLC0415
 
         student = Student.objects.create(account=self.account, name="Maya")
-        with self.assertRaises(ProtectedError):
+        with self.assertRaises(RestrictedError):
             student.member.delete()
+
+    def test_account_with_student_can_be_deleted(self):
+        """Regression: PROTECT on Student.member blocked deleting the account."""
+        from core.models import FamilyMember  # noqa: PLC0415
+        from school.models import Student  # noqa: PLC0415
+
+        Student.objects.create(account=self.account, name="Maya")
+        self.account.delete()
+        self.assertFalse(Student.objects.exists())
+        self.assertFalse(FamilyMember.objects.filter(name="Maya").exists())
 
 
 class FamilyMemberViewsTestCase(TestCase):

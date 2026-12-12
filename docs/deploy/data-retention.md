@@ -49,3 +49,39 @@ default) or anything ≤ 30 days is fine. Docker/journald logs: check `docker in
 
 `family_project/settings/prod.py` sends no PII, no request bodies and no local variables.
 In Sentry → Settings → Data Retention (or your plan's default), keep events ≤ 90 days.
+
+## 4. Change history (django-simple-history): 30 days
+
+Some models keep a change history (the admin "History" button): `HistoricalRecords` on
+vehicles, property, vacations, cookbook, tasks and school. Without limits it kept every
+version forever, including copies of deleted records. Now (`core/history.py`):
+
+- **Deleting a record deletes its history** (post_delete receiver on every model with
+  `HistoricalRecords`). Set `keep_history_on_delete = True` on a model to opt out.
+- **Deleting a family account deletes all its history** (`purge_account_history`, called by
+  `AccountDeleteView` in the same transaction, before the account is deleted).
+- **Nothing is kept longer than 30 days**: `deploy/clean-old-history.sh` runs simple-history's
+  `clean_old_history --auto --days 30` nightly at 3:30am.
+
+A new model with `HistoricalRecords` is covered automatically. `core/tests_history.py` fails if
+it has no path to a `FamilyAccount`.
+
+### One-time steps on the existing server
+
+```bash
+# 1. Install the nightly clean-up (setup.sh does this on a fresh box).
+sudo cp /srv/family-app/deploy/family-app-history.cron /etc/cron.d/family-app-history
+sudo chmod 644 /etc/cron.d/family-app-history
+
+# 2. Remove history left behind by records deleted before this shipped.
+cd /srv/family-app && set -a && source /etc/family-app/env && set +a
+export DJANGO_SETTINGS_MODULE=family_project.settings.prod
+venv/bin/python manage.py purge_orphaned_history --dry-run   # counts per model, changes nothing
+venv/bin/python manage.py purge_orphaned_history             # then the real run
+
+# 3. Trim everything else to 30 days now rather than waiting for 3:30am.
+venv/bin/python manage.py clean_old_history --auto --days 30 --dry
+venv/bin/python manage.py clean_old_history --auto --days 30
+```
+
+Existing backups still hold the old history until they expire (section 1).

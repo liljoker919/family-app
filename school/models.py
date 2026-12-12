@@ -14,11 +14,13 @@ class Student(models.Model):
     school_name = models.CharField(max_length=150, blank=True)
     grade_level = models.CharField(max_length=30, blank=True)
     # #426 — the kid this school profile belongs to. The kid's login (#404)
-    # lives on member.user. PROTECT so deleting a family member can never
-    # silently take their coursework with it — remove the Student first.
+    # lives on member.user. RESTRICT so deleting a family member on its own can
+    # never silently take their coursework with it (remove the Student first),
+    # while deleting the whole family account still removes both. PROTECT
+    # blocked account deletion for any family with a student.
     member = models.OneToOneField(
         "core.FamilyMember",
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         related_name="student",
     )
 
