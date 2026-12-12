@@ -8,6 +8,7 @@ from django.contrib.auth.views import PasswordChangeView as DjangoPasswordChange
 from django.contrib.auth.views import PasswordResetConfirmView as DjangoPasswordResetConfirmView
 from django.contrib import messages
 from django.core.mail import send_mail
+from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -23,6 +24,7 @@ from invitations.forms import InviteForm
 from invitations.utils import get_invitation_model
 
 from .dashboard_data import build_dashboard_context
+from .history import purge_account_history
 from .data_export import build_export_zip
 from .email_verification import email_verification_token, send_verification_email
 from .forms import (
@@ -709,7 +711,11 @@ class AccountDeleteView(LoginRequiredMixin, View):
         account_name = account.name
         _send_account_deleted_email(account)
         logout(request)
-        account.delete()
+        with transaction.atomic():
+            # Before account.delete(), while history rows can still be traced
+            # back to this account (Privacy Policy: deleted means deleted).
+            purge_account_history(account)
+            account.delete()
         messages.success(request, f'The "{account_name}" account and all its data have been permanently deleted.')
         return redirect("core:landing")
 

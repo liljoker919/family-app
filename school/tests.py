@@ -662,7 +662,7 @@ class GiveAccessViewTestCase(TestCase):
         self.client.login(username="parent407", password="pass12345")
 
     def _give_access(self, **overrides):
-        data = {"username": "maya407", "password1": "Sup3rSecret!", "password2": "Sup3rSecret!"}
+        data = {"username": "maya407", "password1": "Sup3rSecret!", "password2": "Sup3rSecret!", "consent": "on"}
         data.update(overrides)
         return self.client.post(reverse("school:give_access", kwargs={"pk": self.student.pk}), data)
 
@@ -711,9 +711,46 @@ class GiveAccessViewTestCase(TestCase):
         other_student = Student.objects.create(account=other_account, name="Zoe")
         response = self.client.post(
             reverse("school:give_access", kwargs={"pk": other_student.pk}),
-            {"username": "hacked", "password1": "Sup3rSecret!", "password2": "Sup3rSecret!"},
+            {"username": "hacked", "password1": "Sup3rSecret!", "password2": "Sup3rSecret!", "consent": "on"},
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_records_parental_consent(self):
+        from core.models import PRIVACY_POLICY_VERSION, KidLoginConsent  # noqa: PLC0415
+
+        self._give_access()
+        consent = KidLoginConsent.objects.get()
+        self.assertEqual(consent.account, self.account)
+        self.assertEqual(consent.member, self.student.member)
+        self.assertEqual((consent.kid_name, consent.kid_username), ("Maya", "maya407"))
+        self.assertEqual((consent.granted_by, consent.granted_by_username), (self.parent, "parent407"))
+        self.assertEqual(consent.policy_version, PRIVACY_POLICY_VERSION)
+        self.assertIsNotNone(consent.granted_at)
+
+    def test_requires_consent_checkbox(self):
+        from core.models import KidLoginConsent  # noqa: PLC0415
+
+        data = {"username": "maya407", "password1": "Sup3rSecret!", "password2": "Sup3rSecret!"}
+        response = self.client.post(reverse("school:give_access", kwargs={"pk": self.student.pk}), data, follow=True)
+        self.assertContains(response, "Please tick the box to agree")
+        self.student.refresh_from_db()
+        self.assertIsNone(self.student.user)
+        self.assertFalse(User.objects.filter(username="maya407").exists())
+        self.assertFalse(KidLoginConsent.objects.exists())
+
+    def test_form_shows_consent_notice(self):
+        page = self.client.get(reverse("school:student_detail", kwargs={"pk": self.student.pk}))
+        self.assertContains(page, 'data-testid="kid-consent-notice"')
+        self.assertContains(page, 'name="consent"')
+        self.assertContains(page, reverse("core:privacy_policy") + "#children")
+
+    def test_consent_record_survives_revoking_the_login(self):
+        from core.models import KidLoginConsent  # noqa: PLC0415
+
+        self._give_access()
+        self.client.post(reverse("school:revoke_access", kwargs={"pk": self.student.pk}))
+        self.assertFalse(User.objects.filter(username="maya407").exists())
+        self.assertEqual(KidLoginConsent.objects.get().kid_username, "maya407")
 
 
 class RevokeAccessViewTestCase(TestCase):

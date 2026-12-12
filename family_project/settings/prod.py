@@ -14,6 +14,11 @@ if SENTRY_DSN:
         integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
+        # Keep family content (including what kids type) out of error reports:
+        # no request bodies and no stack-frame local variables, only the
+        # traceback, URL path and exception message.
+        max_request_body_size="never",
+        include_local_variables=False,
     )
 
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]

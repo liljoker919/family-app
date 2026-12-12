@@ -143,3 +143,34 @@ class KidListsAccessTest(KidFamilyMixin, TestCase):
         detail = self.client.get(reverse("shopping:list_detail", args=[self.packing.pk]))
         self.assertContains(detail, 'data-testid="list-manage"')
         self.assertContains(detail, reverse("shopping:item_delete", args=[self.towel.pk]))
+
+
+class KidAnalyticsTest(TestCase):
+    """Children's privacy policy: no analytics while a kid login is signed in."""
+
+    def _ctx(self, role):
+        from django.test import RequestFactory, override_settings  # noqa: PLC0415
+
+        from core.context_processors import umami  # noqa: PLC0415
+
+        request = RequestFactory().get("/")
+        request.membership_role = role
+        with override_settings(UMAMI_WEBSITE_ID="site-123"):
+            return umami(request)
+
+    def test_umami_off_for_kids_on_for_everyone_else(self):
+        self.assertEqual(self._ctx("student"), {"UMAMI_WEBSITE_ID": ""})
+        self.assertEqual(self._ctx("owner"), {"UMAMI_WEBSITE_ID": "site-123"})
+        self.assertEqual(self._ctx(None), {"UMAMI_WEBSITE_ID": "site-123"})
+
+
+class PrivacyPolicyChildrenTest(TestCase):
+    def test_children_section_and_retention_are_published(self):
+        from django.urls import reverse  # noqa: PLC0415
+
+        page = self.client.get(reverse("core:privacy_policy"))
+        self.assertContains(page, 'id="children"')
+        self.assertContains(page, "We record who agreed, when, and to which version of this policy")
+        self.assertContains(page, "We don't run any analytics while a child is signed in")
+        self.assertContains(page, "from our backups within 30 days")
+        self.assertContains(page, "whatever the child's age")

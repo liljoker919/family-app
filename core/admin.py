@@ -57,3 +57,19 @@ class UserAdmin(BaseUserAdmin):
             "fields": ("username", "email", "first_name", "last_name", "password1", "password2", "is_active", "is_staff"),
         }),
     )
+
+
+from .models import KidLoginConsent  # noqa: E402
+
+
+@admin.register(KidLoginConsent)
+class KidLoginConsentAdmin(admin.ModelAdmin):
+    list_display = ["kid_name", "kid_username", "granted_by_username", "account", "granted_at", "policy_version"]
+    search_fields = ["kid_name", "kid_username", "granted_by_username", "account__name"]
+    readonly_fields = [f.name for f in KidLoginConsent._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

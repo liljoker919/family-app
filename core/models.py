@@ -213,3 +213,32 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user}'s profile"
+
+
+# Bump when the Privacy Policy's children's section changes; consent records
+# store the version the parent agreed to.
+PRIVACY_POLICY_VERSION = "2026-12-12"
+
+
+class KidLoginConsent(models.Model):
+    """A parent's consent, recorded when they create a kid login (COPPA
+    direct notice + verifiable parental consent). Snapshots the names so the
+    record survives the login, member or parent being deleted; it goes only
+    when the whole family account is deleted."""
+
+    account = models.ForeignKey(FamilyAccount, on_delete=models.CASCADE, related_name="kid_login_consents")
+    member = models.ForeignKey("FamilyMember", null=True, blank=True, on_delete=models.SET_NULL,
+                               related_name="login_consents")
+    kid_name = models.CharField(max_length=100)
+    kid_username = models.CharField(max_length=150)
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    granted_by_username = models.CharField(max_length=150)
+    granted_at = models.DateTimeField(auto_now_add=True)
+    policy_version = models.CharField(max_length=20)
+
+    class Meta:
+        ordering = ["-granted_at"]
+
+    def __str__(self):
+        return f"{self.granted_by_username} for {self.kid_name} ({self.policy_version})"

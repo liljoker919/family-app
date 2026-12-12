@@ -75,6 +75,11 @@ chmod +x "$APP_DIR/deploy/send-weekly-digest.sh"
 cp "$APP_DIR/deploy/family-app-digest.cron" /etc/cron.d/family-app-digest
 chmod 644 /etc/cron.d/family-app-digest
 
+echo "── Installing nightly change-history clean-up cron job ──────────────────"
+chmod +x "$APP_DIR/deploy/clean-old-history.sh"
+cp "$APP_DIR/deploy/family-app-history.cron" /etc/cron.d/family-app-history
+chmod 644 /etc/cron.d/family-app-history
+
 echo ""
 echo "✅  Setup complete. App is running at http://$(curl -sf http://checkip.amazonaws.com || echo '<your-ip>')"
 echo ""
