@@ -192,6 +192,52 @@ def _next_maintenance(account):
     )
 
 
+def _chores_today(account):
+    """Today's chores and routines per member (#428, #429), for a read-only
+    summary that links to the chart. Family plan only, like the modules."""
+    from django.utils import timezone  # noqa: PLC0415
+
+    from chores.chart import build_day  # noqa: PLC0415
+    from chores.models import Routine, RoutineStepCompletion  # noqa: PLC0415
+
+    if not account.has_family_access:
+        return []
+    today = timezone.localdate()
+    now_period = Routine.period_at(timezone.localtime())
+    rows = {}
+
+    def row(member):
+        return rows.setdefault(member.pk, {"member": member, "chores_done": 0, "chores_total": 0,
+                                           "todo": [], "routines": []})
+
+    for column in build_day(account, today):
+        entry = row(column["member"])
+        entry["chores_done"], entry["chores_total"] = column["done_count"], column["total"]
+        entry["todo"] = [i["chore"] for i in column["items"] if not i["done"]]
+
+    routines = [r for r in Routine.objects.filter(account=account, is_active=True)
+                .select_related("member").prefetch_related("steps") if r.is_due_on(today)]
+    done = set(RoutineStepCompletion.objects.filter(step__routine__in=routines, date=today)
+               .values_list("step_id", flat=True))
+    for routine in routines:
+        steps = list(routine.steps.all())
+        if not steps:
+            continue
+        done_count = sum(1 for s in steps if s.pk in done)
+        row(routine.member)["routines"].append({
+            "routine": routine, "done": done_count, "total": len(steps),
+            "all_done": done_count == len(steps), "is_now": routine.time_of_day == now_period,
+        })
+
+    order = {key: i for i, (key, _) in enumerate(Routine.TIME_CHOICES)}
+    result = sorted(rows.values(), key=lambda r: (r["member"].sort_order, r["member"].pk))
+    for entry in result:
+        entry["routines"].sort(key=lambda r: order[r["routine"].time_of_day])
+        entry["all_done"] = (entry["chores_done"] == entry["chores_total"]
+                             and all(r["all_done"] for r in entry["routines"]))
+    return result
+
+
 def build_dashboard_context(request):
     account = request.account
     context = {"greeting": _greeting(request.user), "today": date.today()}
@@ -207,6 +253,7 @@ def build_dashboard_context(request):
         "dinner_is_planned": dinner_is_planned,
         "priority_tasks": _priority_tasks(account),
         "due_soon_assignments": _due_soon_assignments(account),
+        "chores_today": _chores_today(account),
         **_shopping_items(account),
         "vehicles": _vehicle_health(account),
         "property_count": account.properties.count(),

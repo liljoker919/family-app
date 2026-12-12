@@ -22,6 +22,7 @@ before it ships, and the PR template asks for it.
   - the help Plans section (`templates/help/topics/account.html`)
   - the plan line on the profile page and on the onboarding plan step
   - the subscription emails in `core/stripe_handlers.py`
+  - the Plans & billing section of the Terms of Service (`templates/core/terms_of_service.html`)
 
 ## Current modules
 
@@ -39,6 +40,8 @@ before it ships, and the PR template asks for it.
 | Vacations | — | ✓ | `SubscriptionRequiredMixin` |
 | School, including kid logins | — | ✓ | `SubscriptionRequiredMixin` |
 | Routines (#429) | — | ✓ | `SubscriptionRequiredMixin`; step tick view checks `has_family_access` |
+| Stars, rewards & allowance (#430) | — | ✓ | Part of Chores (`SubscriptionRequiredMixin`) |
+| Dashboard chores & routines summary | — | ✓ | Hidden unless `has_family_access` |
 | Chore chart (#428) | — | ✓ | `SubscriptionRequiredMixin`; tick view checks `has_family_access` |
 | Help Center and What's New | ✓ | ✓ | — |
 
@@ -49,7 +52,6 @@ Family plan. The member colors themselves (the Family page) are on both plans.
 
 | Feature | Plan | Notes |
 |---|---|---|
-| Routines, stars & rewards (#429, #430) | Family | |
 | Wall-display / kiosk mode (#432, #433) | Family | |
 | Push notifications (#438) | Family | |
 | Recipe URL import (#441) | Family | Part of Cookbook, which is already Family-only |

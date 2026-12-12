@@ -83,6 +83,10 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(16, date(2026, 12, 11), "Chores and routines on the dashboard",
+             "The dashboard now shows today's chores and routines for each person: what's still to do, how far "
+             "along each routine is, and a 🎉 when someone's all done. Tap through to tick things off.",
+             "dashboard", "overview"),
     WhatsNew(15, date(2026, 12, 10), "Routines",
              "Set up checklists like \"Bedtime: bath, brush teeth, pajamas, story\" for each kid. Chores > Routines "
              "opens on the right one for the time of day (morning, after school or bedtime), the steps start fresh "
