@@ -114,6 +114,52 @@
         {% include "core/_priority_tasks.html" %}
       </section>
 
+      <!-- Chores & Routines today (#428, #429) -->
+      {% if chores_today %}
+      <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-testid="dashboard-chores">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500">⭐ Chores &amp; Routines Today</h2>
+          <a href="{% url 'chores:chart' %}" class="text-xs font-medium text-brand-terracotta hover:underline">Open chart</a>
+        </div>
+        <ul class="divide-y divide-gray-100">
+          {% for entry in chores_today %}
+          <li class="flex items-start gap-3 py-3 first:pt-0 last:pb-0" data-testid="dashboard-chores-member" data-member="{{ entry.member.name }}">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
+                  style="background-color: {{ entry.member.color|default:'#64748B' }}" aria-hidden="true">
+              {% if entry.member.emoji %}{{ entry.member.emoji }}{% else %}{{ entry.member.initial }}{% endif %}
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline gap-x-2">
+                <span class="text-sm font-semibold text-gray-900">{{ entry.member.name }}</span>
+                {% if entry.all_done %}
+                <span class="text-xs font-medium text-green-600">🎉 All done</span>
+                {% elif entry.chores_total %}
+                <span class="text-xs text-gray-500">{{ entry.chores_done }} of {{ entry.chores_total }} chore{{ entry.chores_total|pluralize }} done</span>
+                {% endif %}
+              </div>
+              {% if entry.todo and not entry.all_done %}
+              <p class="mt-0.5 truncate text-sm text-gray-600">To do:
+                {% for chore in entry.todo %}{{ chore.emoji }} {{ chore.title }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+              {% endif %}
+              {% if entry.routines %}
+              <div class="mt-1.5 flex flex-wrap gap-1.5">
+                {% for r in entry.routines %}
+                <a href="{% url 'chores:routines' %}?period={{ r.routine.time_of_day }}" data-testid="dashboard-routine"
+                   class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs
+                          {% if r.all_done %}border-green-200 bg-green-50 text-green-700{% elif r.is_now %}border-amber-300 bg-amber-50 font-medium text-gray-900{% else %}border-gray-200 text-gray-600{% endif %}">
+                  {{ r.routine.emoji|default:r.routine.time_emoji }} {{ r.routine.title }}
+                  {% if r.all_done %}✓{% else %}{{ r.done }}/{{ r.total }}{% endif %}
+                </a>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
       <!-- Due Soon (School) -->
       <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-4">🎓 Due Soon</h2>
