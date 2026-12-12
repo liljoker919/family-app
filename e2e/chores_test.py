@@ -176,8 +176,11 @@ def test_kid_bedtime_routine_ticks_to_celebration(live_server, browser, account_
         expect(theirs.locator("[data-testid=step-tick]")).to_have_attribute("data-locked", "true")
         mine = page.locator("[data-testid=routine-card][data-member=Sam]")
         expect(mine).to_contain_text("0 of 4 done")
-        for _ in range(4):
+        # Wait for each HTMX swap before the next tap, or a fast second tap can
+        # land on the step that's still being ticked (flaked nightly 2026-12-11).
+        for done in range(1, 5):
             mine.locator("[data-testid=step-tick][data-done=false]").first.click()
+            expect(mine.locator("[data-testid=step-tick][data-done=true]")).to_have_count(done)
         expect(mine.locator("[data-testid=routine-celebration]")).to_contain_text("Great job, Sam!")
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/routines.png", full_page=True)

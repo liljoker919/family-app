@@ -1,0 +1,9 @@
+{% if res.type == 'FLIGHT' %}
+<span class="inline-flex items-center rounded-full bg-brand-terracotta/15 px-2.5 py-1 text-xs font-medium text-brand-terracotta-hover">✈ Flight</span>
+{% elif res.type == 'HOTEL' %}
+<span class="inline-flex items-center rounded-full bg-purple-100 px-2.5 py-1 text-xs font-medium text-purple-700">🏨 Hotel / Rental</span>
+{% elif res.type == 'CAR' %}
+<span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">🚗 Car</span>
+{% else %}
+<span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">Other</span>
+{% endif %}

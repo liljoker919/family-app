@@ -103,25 +103,22 @@
   {% if reservations %}
   <div class="space-y-3">
     {% for res in reservations %}
-    <div class="flex items-start gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    {# #470: the whole card opens the reservation via a stretched link on the title; #}
+    {# links inside (phone, listing, Edit, Delete) sit above it with relative z-10. #}
+    <div class="relative flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition
+                hover:border-teal-300 hover:shadow-md focus-within:ring-2 focus-within:ring-teal-500 sm:flex-row sm:items-start sm:gap-4"
+         data-testid="reservation-card">
       <!-- Type icon/badge -->
       <div class="shrink-0 mt-0.5">
-        {% if res.type == 'FLIGHT' %}
-        <span class="inline-flex items-center rounded-full bg-brand-terracotta/15 px-2.5 py-1 text-xs font-medium text-brand-terracotta-hover">✈ Flight</span>
-        {% elif res.type == 'HOTEL' %}
-        <span class="inline-flex items-center rounded-full bg-purple-100 px-2.5 py-1 text-xs font-medium text-purple-700">🏨 Hotel / Rental</span>
-        {% elif res.type == 'CAR' %}
-        <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">🚗 Car</span>
-        {% else %}
-        <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">Other</span>
-        {% endif %}
+        {% include "vacations/_reservation_badge.html" %}
       </div>
       {% with labels=res.field_config.labels %}
       <div class="flex-1 min-w-0">
-        <div class="flex items-baseline gap-2">
-          <span class="font-medium text-gray-900">{{ res.display_title }}</span>
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <a href="{% url 'vacations:reservation_detail' res.pk %}" data-testid="reservation-link"
+             class="font-medium text-gray-900 hover:text-teal-700 focus:outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']">{{ res.display_title }}</a>
           {% if res.property_name and res.provider %}<span class="text-xs text-gray-500">via {{ res.provider }}</span>{% endif %}
-          <span class="text-xs font-mono text-gray-400">{{ res.confirmation_number }}</span>
+          <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs font-medium text-gray-700" data-testid="reservation-conf">Conf. {{ res.confirmation_number }}</span>
         </div>
         <div class="mt-1 text-sm text-gray-500">
           {{ labels.departure_time }} {{ res.departure_time|date:"M j, Y g:i A" }} · {{ labels.arrival_time }} {{ res.arrival_time|date:"M j, Y g:i A" }}
@@ -138,8 +135,8 @@
           {% if res.room_type %}<div class="mt-1 text-sm text-gray-500">{{ labels.room_type }}: {{ res.room_type }}</div>{% endif %}
           {% if res.host_name or res.host_phone or res.listing_url %}
           <div class="mt-1 text-sm text-gray-500">
-            {% if res.host_name or res.host_phone %}Host: {{ res.host_name }}{% if res.host_name and res.host_phone %} · {% endif %}{% if res.host_phone %}<a href="tel:{{ res.host_phone }}" class="hover:text-teal-600">{{ res.host_phone }}</a>{% endif %}{% endif %}
-            {% if res.listing_url %}{% if res.host_name or res.host_phone %} · {% endif %}<a href="{{ res.listing_url }}" target="_blank" rel="noopener noreferrer" class="text-teal-600 hover:text-teal-700">View listing ↗</a>{% endif %}
+            {% if res.host_name or res.host_phone %}Host: {{ res.host_name }}{% if res.host_name and res.host_phone %} · {% endif %}{% if res.host_phone %}<a href="tel:{{ res.host_phone }}" class="relative z-10 hover:text-teal-600">{{ res.host_phone }}</a>{% endif %}{% endif %}
+            {% if res.listing_url %}{% if res.host_name or res.host_phone %} · {% endif %}<a href="{{ res.listing_url }}" target="_blank" rel="noopener noreferrer" class="relative z-10 text-teal-600 hover:text-teal-700">View listing ↗</a>{% endif %}
           </div>
           {% endif %}
         {% elif res.type == 'CAR' %}
@@ -161,9 +158,11 @@
         {% endif %}
       </div>
       {% endwith %}
-      <div class="shrink-0 flex gap-2">
-        <a href="{% url 'vacations:reservation_update' res.pk %}" class="text-xs text-gray-400 hover:text-gray-600">Edit</a>
-        <a href="{% url 'vacations:reservation_delete' res.pk %}" class="text-xs text-red-400 hover:text-red-600">Delete</a>
+      <div class="relative z-10 flex shrink-0 gap-2">
+        <a href="{% url 'vacations:reservation_update' res.pk %}"
+           class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">Edit</a>
+        <a href="{% url 'vacations:reservation_delete' res.pk %}"
+           class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">Delete</a>
       </div>
     </div>
     {% endfor %}

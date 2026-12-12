@@ -125,6 +125,21 @@ class Reservation(models.Model):
         ]
 
     @property
+    def detail_rows(self):
+        """(field name, label, value) for this type's filled-in extra fields,
+        for the reservation page (#470). A car's blank drop-off reads as
+        "Same as pick-up" when there's a pick-up location."""
+        cfg = self.field_config
+        rows = []
+        for name in cfg["extra_fields"]:
+            value = getattr(self, name)
+            if not value and name == "dropoff_location" and self.pickup_location:
+                value = "Same as pick-up"
+            if value:
+                rows.append((name, cfg["labels"][name], value))
+        return rows
+
+    @property
     def display_title(self):
         return self.property_name or self.provider
 

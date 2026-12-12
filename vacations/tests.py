@@ -359,3 +359,44 @@ class ReservationExportTestCase(ReservationViewTestBase):
         )
         self.assertEqual(row[header.index("type")], "HOTEL")
         self.assertEqual(row[header.index("property_name")], "Lakeside")
+
+
+class ReservationDetailTestCase(ReservationViewTestBase):
+    """#470 — a reservation opens from its trip card."""
+
+    def test_detail_shows_all_fields_for_owning_family(self):
+        res = self.make(provider="VRBO", confirmation_number="HA-99812", property_name="Lakeside 3BR",
+                        address="123 Lakeshore Dr, Kissimmee, FL", host_name="Maria", host_phone="(407) 555-0123",
+                        listing_url="https://example.com/l/1", notes="Gate code 4455\nPool heat extra")
+        page = self.client.get(reverse("vacations:reservation_detail", args=[res.pk]))
+        self.assertEqual(page.status_code, 200)
+        for text in ["Lakeside 3BR", "via VRBO", "HA-99812", "Check-in", "Wed, Mar 4, 2026", "3:00 PM",
+                     "Check-out", "11:00 AM", "Maria", 'href="tel:(407) 555-0123"', 'href="https://example.com/l/1"',
+                     "123 Lakeshore Dr", "Gate code 4455",
+                     reverse("vacations:reservation_update", args=[res.pk]),
+                     reverse("vacations:reservation_delete", args=[res.pk])]:
+            self.assertContains(page, text)
+
+    def test_car_blank_dropoff_reads_same_as_pickup(self):
+        res = self.make(type="CAR", provider="Enterprise", pickup_location="MCO Terminal B")
+        self.assertEqual([r[2] for r in res.detail_rows], ["MCO Terminal B", "Same as pick-up"])
+        self.assertContains(self.client.get(reverse("vacations:reservation_detail", args=[res.pk])), "Same as pick-up")
+
+    def test_other_family_gets_404(self):
+        res = self.make()
+        other = User.objects.create_user(username="res_other", password="pass12345")
+        other_account = FamilyAccount.objects.create(name="Other", slug="other-res", owner=other,
+                                                     tier=FamilyAccount.TIER_FAMILY)
+        FamilyMembership.objects.create(account=other_account, user=other, role="owner")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse("vacations:reservation_detail", args=[res.pk])).status_code, 404)
+
+    def test_trip_card_links_to_detail_with_readable_confirmation(self):
+        res = self.make(confirmation_number="XYZ789", host_phone="555-0100", listing_url="https://example.com/x")
+        page = self.client.get(self.detail_url)
+        self.assertContains(page, f'href="{reverse("vacations:reservation_detail", args=[res.pk])}"')
+        self.assertContains(page, 'data-testid="reservation-link"')
+        self.assertContains(page, "Conf. XYZ789")
+        # Inner links sit above the stretched card link so they still work on their own.
+        self.assertContains(page, 'href="tel:555-0100" class="relative z-10')
+        self.assertContains(page, 'class="relative z-10 text-teal-600 hover:text-teal-700">View listing')

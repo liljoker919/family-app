@@ -16,6 +16,7 @@ urlpatterns = [
     path("expenses/<int:pk>/delete/", views.ExpenseDeleteView.as_view(), name="expense_delete"),
     # Reservations
     path("<int:vacation_pk>/reservations/add/", views.ReservationCreateView.as_view(), name="reservation_create"),
+    path("reservations/<int:pk>/", views.ReservationDetailView.as_view(), name="reservation_detail"),
     path("reservations/<int:pk>/edit/", views.ReservationUpdateView.as_view(), name="reservation_update"),
     path("reservations/<int:pk>/delete/", views.ReservationDeleteView.as_view(), name="reservation_delete"),
     # Itinerary
