@@ -1,0 +1,15 @@
+{% extends "display/_display_base.html" %}
+{% block title %}Display paused — Hey Famly{% endblock %}
+{% block body %}
+<main class="flex min-h-full items-center justify-center p-6">
+  <div class="w-full max-w-lg rounded-3xl bg-white p-10 text-center shadow-lg" data-testid="display-unavailable">
+    <p class="text-6xl" aria-hidden="true">🖼️</p>
+    <h1 class="mt-4 text-3xl font-bold text-brand-navy">This display is paused</h1>
+    <p class="mt-3 text-lg text-slate-600">
+      {% if account.is_active %}Wall displays are part of the Family plan. A parent can upgrade under Profile → Plan,
+      and this screen comes back on its own.{% else %}This family's account isn't active.{% endif %}
+    </p>
+  </div>
+</main>
+<script>setTimeout(function () { location.reload(); }, 15 * 60 * 1000);</script>
+{% endblock %}

@@ -67,24 +67,25 @@ def _attention_items(account):
     return [{"level": "red", **item} for item in red] + [{"level": "amber", **item} for item in amber]
 
 
-def _schedule_events(account):
-    """Today & Tomorrow, reusing the same collect_events() feed the full
-    calendar page uses so every event source (manual, vehicle service,
-    vacations, maintenance, tasks, external feeds) is represented."""
+def events_for_days(account, first_day, days):
+    """Every calendar item on `days` days from `first_day`, from the same
+    collect_events() feed the full calendar page uses, so every source
+    (manual, vehicle service, vacations, maintenance, tasks, external feeds)
+    is represented. Sorted by day, all-day items first, then by time."""
     from calendar_events.views import collect_events  # noqa: PLC0415
 
-    today = date.today()
-    start_dt = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
-    end_dt = start_dt + timedelta(days=2)
-    raw_events = collect_events(account, start_dt, end_dt)
+    start_dt = timezone.make_aware(timezone.datetime.combine(first_day, timezone.datetime.min.time()))
+    end_dt = start_dt + timedelta(days=days)
+    last_day = first_day + timedelta(days=days - 1)
 
     events = []
-    for evt in raw_events:
+    for evt in collect_events(account, start_dt, end_dt):
         start_str = evt["start"]
         is_all_day = evt.get("allDay", False)
         if is_all_day:
             evt_date = date.fromisoformat(start_str[:10])
             time_label = "All day"
+            sort_time = None
         else:
             evt_dt = timezone.datetime.fromisoformat(start_str)
             if timezone.is_aware(evt_dt):
@@ -93,20 +94,31 @@ def _schedule_events(account):
             # %I:%M %p isn't portable to drop its leading zero (%-I is glibc-only,
             # missing on Windows) — strip it manually instead.
             time_label = evt_dt.strftime("%I:%M %p").lstrip("0")
+            sort_time = evt_dt.time()
 
-        if evt_date not in (today, today + timedelta(days=1)):
+        if not first_day <= evt_date <= last_day:
             continue
 
         events.append({
-            "day": "Today" if evt_date == today else "Tomorrow",
             "date": evt_date,
             "time_label": time_label,
+            "all_day": is_all_day,
+            "sort_time": sort_time,
             "title": evt["title"],
             "color": evt.get("color", "#3B82F6"),
             "url": evt.get("url"),
         })
 
-    events.sort(key=lambda e: (e["date"], e["time_label"]))
+    events.sort(key=lambda e: (e["date"], e["sort_time"] is not None, e["sort_time"] or timezone.datetime.min.time()))
+    return events
+
+
+def _schedule_events(account):
+    """Today & Tomorrow."""
+    today = date.today()
+    events = events_for_days(account, today, 2)
+    for event in events:
+        event["day"] = "Today" if event["date"] == today else "Tomorrow"
     return events
 
 

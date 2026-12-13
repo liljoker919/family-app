@@ -43,6 +43,7 @@ before it ships, and the PR template asks for it.
 | Stars, rewards & allowance (#430) | — | ✓ | Part of Chores (`SubscriptionRequiredMixin`) |
 | Dashboard chores & routines summary | — | ✓ | Hidden unless `has_family_access` |
 | Chore chart (#428) | — | ✓ | `SubscriptionRequiredMixin`; tick view checks `has_family_access` |
+| Wall display / kiosk mode (#432) | — | ✓ | `SubscriptionRequiredMixin` on the Displays page; `display.auth.device_required` pauses a paired display (and pairing refuses) without Family access |
 | Help Center and What's New | ✓ | ✓ | — |
 
 Member colors and repeating events are part of the calendar, so they come with the
@@ -52,7 +53,7 @@ Family plan. The member colors themselves (the Family page) are on both plans.
 
 | Feature | Plan | Notes |
 |---|---|---|
-| Wall-display / kiosk mode (#432, #433) | Family | |
+| Photo screensaver for the wall display (#433) | Family | Part of wall display |
 | Push notifications (#438) | Family | |
 | Recipe URL import (#441) | Family | Part of Cookbook, which is already Family-only |
 | Magic Import (#443) | Family | |

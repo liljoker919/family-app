@@ -129,6 +129,19 @@
   </section>
   {% endif %}
 
+  {% if request.account %}
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-testid="profile-displays">
+    <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-4">Wall Displays</h2>
+    <p class="text-sm text-gray-600 mb-4">
+      Turn a tablet into a family display for the kitchen: today's calendar, chores, lists and meals in big print.
+      {% if not request.account.has_family_access %}Part of the Family plan.{% endif %}
+    </p>
+    <a href="{% url 'display:devices' %}" class="inline-block rounded-lg bg-gray-100 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-200">
+      Manage displays
+    </a>
+  </section>
+  {% endif %}
+
   <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
     <h2 class="text-sm font-semibold uppercase tracking-wider text-gray-500 mb-4">Your Data</h2>
     <p class="text-sm text-gray-600 mb-4">

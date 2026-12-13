@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Wall displays — Hey Famly{% endblock %}
+{% block page_title %}Wall Displays{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl space-y-6">
+  <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <p class="text-gray-700">
+      Turn a tablet or spare screen into a family display for the kitchen or hallway. It shows today's calendar,
+      chores, routines, lists and meals in big print, and anyone can tick things off on it. It can't change settings,
+      see billing or open anything else.
+      <a href="{% url 'help:topic' 'display' %}" class="font-medium text-brand-terracotta">How it works</a>
+    </p>
+    {% if can_add %}
+    <form method="post" class="mt-5 flex flex-wrap items-end gap-3" data-testid="add-display-form">
+      {% csrf_token %}
+      <div class="min-w-0 flex-1">
+        <label for="display-name" class="block text-sm font-medium text-gray-700">Name</label>
+        <input id="display-name" name="name" maxlength="60" placeholder="Kitchen display"
+               class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-brand-terracotta focus:outline-none">
+      </div>
+      <button type="submit" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">+ Add display</button>
+    </form>
+    {% else %}
+    <p class="mt-4 text-sm text-gray-500">You have {{ max_devices }} displays, the most a family can have. Remove one to add another.</p>
+    {% endif %}
+  </section>
+
+  {% if devices %}
+  <ul class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+    {% for device in devices %}
+    <li class="flex flex-wrap items-center gap-3 px-5 py-4" data-testid="display-device" data-name="{{ device.name }}">
+      <span class="text-2xl" aria-hidden="true">🖼️</span>
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-gray-900">{{ device.name }}</p>
+        {% if device.code_is_live %}
+        <p class="text-sm text-gray-600">
+          On the tablet, open <strong class="break-all">{{ pair_url }}</strong> and enter
+          <span class="rounded bg-amber-100 px-2 py-0.5 font-mono text-base font-bold tracking-widest text-amber-900" data-testid="pairing-code">{{ device.pairing_code }}</span>
+          <span class="text-gray-500">(good for {{ device.pairing_expires_at|timeuntil }})</span>
+        </p>
+        {% elif device.is_paired %}
+        <p class="text-sm text-gray-500">Connected {{ device.paired_at|date:"M j" }}{% if device.last_seen_at %} · last seen {{ device.last_seen_at|timesince }} ago{% endif %}</p>
+        {% else %}
+        <p class="text-sm text-gray-500">The code ran out before it was used.</p>
+        {% endif %}
+      </div>
+      {% if not device.code_is_live %}
+      <form method="post" action="{% url 'display:device_new_code' device.pk %}">
+        {% csrf_token %}
+        <button class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                {% if device.is_paired %}onclick="return confirm('Connect a different screen? The one showing {{ device.name|escapejs }} now is signed out once the new code is used.')"{% endif %}>
+          {% if device.is_paired %}Move to another screen{% else %}New code{% endif %}
+        </button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'display:device_revoke' device.pk %}">
+        {% csrf_token %}
+        <button class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
+                onclick="return confirm('Remove {{ device.name|escapejs }}? That screen is signed out.')" data-testid="remove-display">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+<div class="grid gap-4 landscape:lg:grid-cols-3 md:grid-cols-2" data-testid="panel-today">
+  <section class="rounded-2xl bg-white p-4 shadow-sm md:row-span-2">
+    {% for day in days %}
+    <h2 class="{% if not forloop.first %}mt-5 {% endif %}text-2xl font-bold text-brand-navy">{{ day.label }}</h2>
+    <ul class="mt-2 space-y-2">{% include "display/_events.html" with events=day.events %}</ul>
+    {% endfor %}
+  </section>
+
+  <div class="space-y-4">
+    <section class="rounded-2xl bg-white p-4 shadow-sm" data-testid="display-dinner">
+      <h2 class="text-2xl font-bold text-brand-navy">🍽️ Dinner tonight</h2>
+      {% if dinner %}
+      <p class="mt-2 text-xl font-semibold">{{ dinner.recipe.title }}</p>
+      {% else %}
+      <p class="mt-2 text-lg text-slate-400">Not planned yet</p>
+      {% endif %}
+    </section>
+    {% for card in routines %}
+      {% include "display/_routine.html" %}
+    {% empty %}
+    <section class="rounded-2xl bg-white p-4 shadow-sm">
+      <h2 class="text-2xl font-bold text-brand-navy">{{ period_label }} routines</h2>
+      <p class="mt-2 text-lg text-slate-400">None right now</p>
+    </section>
+    {% endfor %}
+  </div>
+
+  <div class="space-y-4">
+    {% for column in columns %}
+      {% include "display/_chore_column.html" %}
+    {% empty %}
+    <section class="rounded-2xl bg-white p-4 shadow-sm">
+      <h2 class="text-2xl font-bold text-brand-navy">✅ Chores</h2>
+      <p class="mt-2 text-lg text-slate-400">No chores today</p>
+    </section>
+    {% endfor %}
+  </div>
+</div>

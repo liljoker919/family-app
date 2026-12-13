@@ -91,6 +91,15 @@ class StudentAccessMiddleware:
         # #429 — see everyone's routines, tick off steps of their own.
         "chores:routines",
         "chores:toggle_step",
+        # #432 — the wall display's own views ignore the login entirely
+        # (a device token decides), so a kid signed in on the same browser
+        # mustn't be bounced off them. The parent-only Displays page isn't here.
+        "display:home",
+        "display:pair",
+        "display:panel",
+        "display:tick_chore",
+        "display:tick_step",
+        "display:tick_item",
     }
 
     def __init__(self, get_response):

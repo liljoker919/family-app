@@ -1,0 +1,9 @@
+<div class="grid gap-3 landscape:lg:grid-cols-7" data-testid="panel-week">
+  {% for day in days %}
+  <section class="rounded-2xl p-3 shadow-sm {% if day.is_today %}bg-white ring-2 ring-brand-terracotta{% else %}bg-white{% endif %}">
+    <h2 class="text-xl font-bold text-brand-navy">{{ day.label }}</h2>
+    <p class="text-base text-slate-500">{{ day.date|date:"M j" }}</p>
+    <ul class="mt-2 space-y-2">{% include "display/_events.html" with events=day.events %}</ul>
+  </section>
+  {% endfor %}
+</div>
