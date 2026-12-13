@@ -37,7 +37,7 @@ TOPICS = [
           FREE, namespaces=("tasks",)),
     Topic("chores", "Chores & Stars", "A chore chart for the family, morning and bedtime routines, stars for chores done, rewards to spend them on, and allowance.",
           FAMILY, namespaces=("chores",)),
-    Topic("display", "Wall Display", "Turn a tablet into a family board: today's calendar, chores, lists and meals, always on.",
+    Topic("display", "Wall Display", "Turn a tablet into a family board: today's calendar, chores, lists and meals, always on, with a photo screensaver.",
           FAMILY, namespaces=("display",)),
     Topic("shopping", "Lists", "Shared grocery lists sorted by aisle, plus checklists for packing, errands and to-dos.",
           FREE, namespaces=("shopping",)),
@@ -85,6 +85,11 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(18, date(2026, 12, 13), "Photo screensaver for the wall display",
+             "Upload family photos and your wall display plays them as a slideshow when nobody is using it. Tap to "
+             "go back to the calendar. You can also have the screen go dark overnight. Photos are private to your "
+             "family and we remove their location details. Add them under Profile → Wall Displays.",
+             "display", "photos"),
     WhatsNew(17, date(2026, 12, 13), "Wall display",
              "Turn a tablet into a family board for the kitchen. It shows today's calendar, chores, routines, lists and "
              "meals in big print, stays on all day, and anyone can tick things off. It never has a parent's access. "

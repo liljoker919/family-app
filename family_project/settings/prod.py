@@ -56,6 +56,21 @@ if AWS_STORAGE_BUCKET_NAME:
 else:
     DEFAULT_STORAGE_BACKEND = "django.core.files.storage.FileSystemStorage"
 
+# #433 — family photos are private: on S3 they live under their own prefix
+# with no public ACL and signed URLs only; on local disk they're outside
+# MEDIA_ROOT, which nginx never serves. The app streams them itself after an
+# access check (display.views.photo_file), so no public URL ever exists.
+if AWS_STORAGE_BUCKET_NAME:
+    PHOTO_STORAGE = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {"location": "private/photos", "default_acl": "private", "querystring_auth": True},
+    }
+else:
+    PHOTO_STORAGE = {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": PRIVATE_MEDIA_ROOT, "base_url": "/no-public-url/"},  # noqa: F405
+    }
+
 STORAGES = {
     "default": {
         "BACKEND": DEFAULT_STORAGE_BACKEND,
@@ -63,6 +78,7 @@ STORAGES = {
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
+    "photos": PHOTO_STORAGE,
 }
 
 # Stripe / dj-stripe — blank until a real Stripe account exists; djstripe's own

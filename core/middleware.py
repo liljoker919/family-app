@@ -100,6 +100,9 @@ class StudentAccessMiddleware:
         "display:tick_chore",
         "display:tick_step",
         "display:tick_item",
+        # #433 — photo_file checks the device (or a parent login) itself.
+        "display:photos_json",
+        "display:photo_file",
     }
 
     def __init__(self, get_response):
