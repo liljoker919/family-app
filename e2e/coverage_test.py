@@ -164,13 +164,14 @@ def test_school_student_course_and_assignment(live_server, make_authenticated_pa
 
 
 def test_kid_login_lands_on_agenda_and_ticks_off_work(live_server, browser, make_authenticated_page):
+    from django.utils.timezone import localdate  # noqa: PLC0415
     from school.models import Assignment, Course, Student  # noqa: PLC0415
 
     page, _user, account = make_authenticated_page(tier="family", username="kid_parent")
     student = Student.objects.create(account=account, name="Leo")
     course = Course.objects.create(account=account, student=student, name="Math", color="#2563eb")
     Assignment.objects.create(account=account, course=course, student=student, title="Fractions worksheet",
-                              due_date=datetime.date.today() + datetime.timedelta(days=1))
+                              due_date=localdate())  # the agenda lists Mon-Sun; tomorrow is next week on a Sunday
 
     # Parent gives Leo a login from his student page.
     page.goto(f"{live_server.url}/school/students/{student.pk}/")
