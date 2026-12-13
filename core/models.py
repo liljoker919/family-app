@@ -217,7 +217,7 @@ class UserProfile(models.Model):
 
 # Bump when the Privacy Policy's children's section changes; consent records
 # store the version the parent agreed to.
-PRIVACY_POLICY_VERSION = "2026-12-12"
+PRIVACY_POLICY_VERSION = "2026-12-13"
 
 
 class KidLoginConsent(models.Model):

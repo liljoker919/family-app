@@ -26,6 +26,17 @@
     {% endif %}
   </section>
 
+  <section class="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm" data-testid="photos-summary">
+    <span class="text-3xl" aria-hidden="true">🖼️</span>
+    <div class="min-w-0 flex-1">
+      <h2 class="font-semibold text-gray-900">Screensaver photos</h2>
+      <p class="text-sm text-gray-600">
+        {% if photo_count %}{{ photo_count }} photo{{ photo_count|pluralize }}. {% endif %}When nobody has touched a display for a while, it shows a slideshow of your family photos. Tap it to go back to the calendar.
+      </p>
+    </div>
+    <a href="{% url 'display:photos' %}" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200">{% if photo_count %}Manage photos{% else %}Add photos{% endif %}</a>
+  </section>
+
   {% if devices %}
   <ul class="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
     {% for device in devices %}
@@ -54,6 +65,33 @@
         </button>
       </form>
       {% endif %}
+      <details class="order-last w-full text-sm" data-testid="display-settings">
+        <summary class="cursor-pointer font-medium text-gray-700">
+          Screensaver: {{ device.get_screensaver_minutes_display|default:"Off" }}{% if device.screensaver_minutes %} idle{% endif %}{% if device.has_sleep_hours %} · dark {{ device.sleep_start|time:"g:i A" }}–{{ device.sleep_end|time:"g:i A" }}{% endif %}
+        </summary>
+        <form method="post" action="{% url 'display:device_settings' device.pk %}" class="mt-3 space-y-3 rounded-lg bg-gray-50 p-4">
+          {% csrf_token %}
+          <label class="flex flex-wrap items-center gap-2">
+            <span class="text-gray-700">Show photos after</span>
+            <select name="screensaver_minutes" class="rounded-lg border border-gray-300 px-2 py-1.5">
+              {% for value, label in screensaver_choices %}
+              <option value="{{ value }}" {% if value == device.screensaver_minutes %}selected{% endif %}>{% if value %}{{ label }} untouched{% else %}Never (no screensaver){% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-2 text-gray-700">
+              <input type="checkbox" name="sleep_on" value="1" {% if device.has_sleep_hours %}checked{% endif %} class="h-4 w-4 rounded border-gray-300">
+              Dark screen overnight, from
+            </label>
+            <input type="time" name="sleep_start" value="{{ device.sleep_start|time:'H:i'|default:'21:30' }}" class="rounded-lg border border-gray-300 px-2 py-1.5" aria-label="Dark from">
+            <span class="text-gray-700">to</span>
+            <input type="time" name="sleep_end" value="{{ device.sleep_end|time:'H:i'|default:'06:30' }}" class="rounded-lg border border-gray-300 px-2 py-1.5" aria-label="Dark until">
+          </div>
+          <p class="text-xs text-gray-500">Times use the tablet's own clock. A tap lights the screen up for a minute.</p>
+          <button type="submit" class="rounded-lg bg-brand-terracotta px-4 py-2 text-sm font-semibold text-white hover:bg-brand-terracotta-hover">Save</button>
+        </form>
+      </details>
       <form method="post" action="{% url 'display:device_revoke' device.pk %}">
         {% csrf_token %}
         <button class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"

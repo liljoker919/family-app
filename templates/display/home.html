@@ -28,6 +28,14 @@
     {% endfor %}
   </nav>
 </div>
+
+{# #433 — photo screensaver and overnight dark screen. A tap anywhere closes it. #}
+<div id="saver" class="fixed inset-0 z-50 hidden cursor-pointer bg-black" data-testid="screensaver" data-mode="" role="button" aria-label="Tap to return to the calendar">
+  <img id="saver-a" alt="" class="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-1000">
+  <img id="saver-b" alt="" class="absolute inset-0 h-full w-full object-contain opacity-0 transition-opacity duration-1000">
+  <p id="saver-clock" class="absolute bottom-6 right-8 text-5xl font-bold tabular-nums text-white/90 [text-shadow:0_2px_12px_rgba(0,0,0,.7)]"></p>
+</div>
+{{ display_config|json_script:"display-config" }}
 {% endblock %}
 
 {% block scripts %}
@@ -37,6 +45,11 @@
   var REFRESH_MS = 60 * 1000;         // re-fetch the open panel every minute...
   var QUIET_MS = 15 * 1000;           // ...unless someone touched it in the last 15s
   var RELOAD_MS = 6 * 60 * 60 * 1000; // full reload now and then picks up app updates
+  var SLIDE_MS = 10 * 1000;           // each screensaver photo stays this long
+  var SLEEP_AFTER_MS = 60 * 1000;     // in dark hours, a tap lights it up this long
+
+  var config = JSON.parse(document.getElementById('display-config').textContent);
+  document.addEventListener('displayConfig', function (e) { config = e.detail; });
 
   var panel = document.getElementById('panel');
   var tabs = document.querySelectorAll('[data-tab]');
@@ -65,7 +78,7 @@
   });
 
   setInterval(function () {
-    if (idleFor() < QUIET_MS) return;
+    if (idleFor() < QUIET_MS || saver.dataset.mode === 'sleep') return;
     if (Date.now() - loadedAt > RELOAD_MS) { location.reload(); return; }
     if (current.name !== 'today' && idleFor() > IDLE_HOME_MS) { showPanel('today'); return; }
     htmx.ajax('GET', current.url, { target: '#panel', swap: 'innerHTML' });
@@ -80,12 +93,102 @@
   }
   tick(); setInterval(tick, 10 * 1000);
 
+  // ── Screensaver and dark hours (#433) ──────────────────────────────────
+  var saver = document.getElementById('saver');
+  var layers = [document.getElementById('saver-a'), document.getElementById('saver-b')];
+  var saverClock = document.getElementById('saver-clock');
+  var slides = [], slideAt = 0, front = 0, slideTimer = null;
+
+  function minutesOf(hhmm) { var p = hhmm.split(':'); return +p[0] * 60 + +p[1]; }
+  function inSleepHours() {
+    if (!config.sleepStart || !config.sleepEnd) return false;
+    var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+    var start = minutesOf(config.sleepStart), end = minutesOf(config.sleepEnd);
+    return start < end ? (m >= start && m < end) : (m >= start || m < end); // may wrap past midnight
+  }
+
+  function shuffle(list) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+    return list;
+  }
+
+  function nextSlide() {
+    if (!slides.length) return;
+    var url = slides[slideAt % slides.length]; slideAt++;
+    var img = new Image();
+    img.onload = function () {
+      if (saver.dataset.mode !== 'photos') return;
+      var back = layers[1 - front];
+      back.src = url;
+      back.classList.replace('opacity-0', 'opacity-100');
+      layers[front].classList.replace('opacity-100', 'opacity-0');
+      front = 1 - front;
+    };
+    img.src = url;
+  }
+
+  function startPhotos() {
+    saver.dataset.mode = 'photos';
+    saver.classList.remove('hidden');
+    saverClock.classList.remove('hidden');
+    saverClock.textContent = clock.textContent;
+    fetch(config.photosUrl, { credentials: 'same-origin' })
+      .then(function (r) { if (r.redirected || !r.ok) { location.reload(); throw new Error('signed out'); } return r.json(); })
+      .then(function (body) {
+        slides = shuffle(body.photos || []); slideAt = 0;
+        if (!slides.length) { closeSaver(); return; }
+        nextSlide();
+        slideTimer = setInterval(nextSlide, SLIDE_MS);
+      })
+      .catch(function () {});
+  }
+
+  function startSleep() {
+    closeSaver();
+    saver.dataset.mode = 'sleep';
+    saver.classList.remove('hidden');
+    saverClock.classList.add('hidden');
+    if (lock) { lock.release(); lock = null; } // let the tablet itself sleep too
+  }
+
+  function closeSaver() {
+    clearInterval(slideTimer); slideTimer = null;
+    layers.forEach(function (l) { l.classList.replace('opacity-100', 'opacity-0'); l.removeAttribute('src'); });
+    saver.classList.add('hidden');
+    saver.dataset.mode = '';
+  }
+
+  // Close on click (not pointerdown), so the tap that wakes the screen
+  // never lands on a button underneath.
+  saver.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    lastTouch = Date.now();
+    closeSaver();
+    keepAwake();
+    showPanel('today');
+  });
+
+  setInterval(function () {
+    var mode = saver.dataset.mode;
+    if (inSleepHours()) {
+      if (mode !== 'sleep' && idleFor() > SLEEP_AFTER_MS) startSleep();
+      return;
+    }
+    if (mode === 'sleep') { closeSaver(); keepAwake(); showPanel('today'); return; } // morning
+    if (mode === 'photos') { saverClock.textContent = clock.textContent; return; }
+    if (config.screensaverMinutes > 0 && config.photoCount > 0
+        && idleFor() > config.screensaverMinutes * 60 * 1000) startPhotos();
+  }, 5 * 1000);
+
   // Keep the screen on (Screen Wake Lock API). The lock drops whenever the
   // tab is hidden, so take it again when it comes back.
   var awake = document.getElementById('awake');
   var lock = null;
   function keepAwake() {
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible' || lock) return;
+    if (saver.dataset.mode === 'sleep') return;
     navigator.wakeLock.request('screen').then(function (l) {
       lock = l; awake.classList.remove('hidden');
       l.addEventListener('release', function () { lock = null; awake.classList.add('hidden'); });

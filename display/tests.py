@@ -437,3 +437,262 @@ class DevicesPageTests(DisplayTestCase):
         pending_device(self.account)
         self.account.delete()
         self.assertFalse(DisplayDevice.objects.exists())
+
+
+# ── #433 photo screensaver ────────────────────────────────────────────────
+
+import io  # noqa: E402
+import json  # noqa: E402
+import zipfile  # noqa: E402
+from unittest import mock  # noqa: E402
+
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from .models import Photo  # noqa: E402
+from .photos import MAX_PHOTOS  # noqa: E402
+
+
+def image_upload(name="beach.jpg", size=(3000, 2000), fmt="JPEG", exif=None, mode="RGB"):
+    buf = io.BytesIO()
+    img = Image.new(mode, size, (200, 120, 40, 255)[: len(mode)] if mode != "P" else 3)
+    kwargs = {"exif": exif} if exif is not None else {}
+    img.save(buf, fmt, **kwargs)
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=f"image/{fmt.lower()}")
+
+
+def exif_with_gps_and_rotation():
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation: rotate 90° clockwise to view
+    exif[0x010F] = "SpyCam"  # Make
+    exif[0x8825] = {1: "N", 2: (35.0, 46.0, 0.0), 3: "W", 4: (78.0, 38.0, 0.0)}  # GPS IFD
+    return exif
+
+
+class PhotoTestCase(DisplayTestCase):
+    def upload(self, *files, follow=False):
+        return self.client.post(reverse("display:photos"), {"photos": list(files)}, follow=follow)
+
+    def photo(self, account=None):
+        from .photos import save_photo  # noqa: PLC0415
+
+        return save_photo(account or self.account, image_upload(size=(800, 600)), None)
+
+
+class PhotoUploadTests(PhotoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.parent)
+
+    def test_upload_resizes_rotates_and_strips_metadata(self):
+        upload = image_upload(size=(3000, 2000), exif=exif_with_gps_and_rotation())
+        response = self.upload(upload, follow=True)
+        self.assertContains(response, "Added 1 photo.")
+        photo = Photo.objects.get(account=self.account)
+        self.assertEqual(photo.uploaded_by, self.parent)
+        # Turned upright (portrait) and scaled to fit 1920.
+        self.assertEqual((photo.width, photo.height), (1280, 1920))
+        with photo.image.open("rb") as fh:
+            stored = Image.open(io.BytesIO(fh.read()))
+            self.assertEqual(stored.format, "JPEG")
+            self.assertEqual(stored.size, (1280, 1920))
+            exif = stored.getexif()
+            self.assertNotIn(0x8825, exif)  # no GPS
+            self.assertNotIn(0x010F, exif)  # no camera make
+            self.assertNotIn(0x0112, exif)  # already upright
+        with photo.thumbnail.open("rb") as fh:
+            self.assertEqual(max(Image.open(fh).size), 480)
+        # Not under MEDIA_ROOT, and no public URL.
+        from django.conf import settings  # noqa: PLC0415
+
+        self.assertFalse(photo.image.path.startswith(str(settings.MEDIA_ROOT)))
+
+    def test_png_with_transparency_and_several_at_once(self):
+        response = self.upload(image_upload("a.png", (300, 200), "PNG", mode="RGBA"),
+                               image_upload("b.webp", (300, 200), "WEBP"),
+                               image_upload("c.gif", (300, 200), "GIF", mode="P"), follow=True)
+        self.assertContains(response, "Added 3 photos.")
+        self.assertEqual(Photo.objects.count(), 3)
+
+    def test_not_an_image_is_refused_but_others_still_added(self):
+        junk = SimpleUploadedFile("notes.txt", b"definitely not a photo", content_type="image/jpeg")
+        response = self.upload(junk, image_upload(size=(400, 300)), follow=True)
+        self.assertContains(response, "Added 1 photo.")
+        self.assertContains(response, "notes.txt isn")
+        self.assertEqual(Photo.objects.count(), 1)
+
+    def test_too_big_file_is_refused(self):
+        from .photos import PhotoError, process  # noqa: PLC0415
+
+        upload = image_upload(size=(400, 300))
+        upload.size = 16 * 1024 * 1024
+        with self.assertRaisesMessage(PhotoError, "is over 15 MB"):
+            process(upload)
+
+    def test_pixel_bomb_is_refused(self):
+        from .photos import PhotoError, process  # noqa: PLC0415
+
+        with mock.patch("display.photos.MAX_PIXELS", 1000), self.assertRaises(PhotoError):
+            process(image_upload(size=(100, 100)))
+
+    def test_photo_limit(self):
+        with mock.patch("display.views.MAX_PHOTOS", 2):
+            response = self.upload(*[image_upload(f"{i}.jpg", (200, 150)) for i in range(3)], follow=True)
+        self.assertEqual(Photo.objects.count(), 2)
+        self.assertContains(response, "up to 2 photos")
+        self.assertEqual(MAX_PHOTOS, 200)
+
+    def test_page_lists_only_this_familys_photos(self):
+        mine = self.photo()
+        _user, other = make_family("other")
+        theirs = self.photo(other)
+        response = self.client.get(reverse("display:photos"))
+        self.assertContains(response, reverse("display:photo_file", args=[mine.pk, "thumb"]))
+        self.assertNotContains(response, reverse("display:photo_file", args=[theirs.pk, "thumb"]))
+
+    def test_delete_removes_row_and_files(self):
+        photo = self.photo()
+        storage, names = photo.image.storage, [photo.image.name, photo.thumbnail.name]
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("display:photo_delete", args=[photo.pk]))
+        self.assertFalse(Photo.objects.exists())
+        for name in names:
+            self.assertFalse(storage.exists(name))
+
+    def test_cannot_delete_another_familys_photo(self):
+        _user, other = make_family("other")
+        theirs = self.photo(other)
+        self.assertEqual(self.client.post(reverse("display:photo_delete", args=[theirs.pk])).status_code, 404)
+        self.assertTrue(Photo.objects.filter(pk=theirs.pk).exists())
+
+    def test_account_delete_removes_photo_files(self):
+        photo = self.photo()
+        storage, name = photo.image.storage, photo.image.name
+        with self.captureOnCommitCallbacks(execute=True):
+            self.account.delete()
+        self.assertFalse(storage.exists(name))
+
+    def test_free_family_and_kids_cannot_manage_photos(self):
+        free_user, _free = make_family("freebie", tier=FamilyAccount.TIER_FREE)
+        self.client.force_login(free_user)
+        self.assertRedirects(self.client.get(reverse("display:photos")), reverse("core:upgrade_required"))
+        kid = User.objects.create_user(username="kid", password="pw-12345!")
+        FamilyMembership.objects.create(account=self.account, user=kid, role="student")
+        self.client.force_login(kid)
+        self.assertRedirects(self.client.get(reverse("display:photos")), reverse("school:my_agenda"),
+                             fetch_redirect_response=False)
+        self.upload(image_upload())
+        self.assertFalse(Photo.objects.exists())
+
+    def test_export_includes_photos(self):
+        photo = self.photo()
+        from core.data_export import build_export_zip  # noqa: PLC0415
+
+        with zipfile.ZipFile(io.BytesIO(build_export_zip(self.account))) as zf:
+            with photo.image.open("rb") as fh:
+                self.assertEqual(zf.read(f"photos/{photo.pk}.jpg"), fh.read())
+
+
+class PhotoAccessTests(PhotoTestCase):
+    def file_url(self, photo, size="full"):
+        return reverse("display:photo_file", args=[photo.pk, size])
+
+    def test_paired_display_gets_photo_and_playlist(self):
+        photo = self.photo()
+        self.pair_client()
+        response = self.client.get(self.file_url(photo))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertIn("private", response["Cache-Control"])
+        self.assertEqual(b"".join(response.streaming_content)[:2], b"\xff\xd8")
+        playlist = self.client.get(reverse("display:photos_json")).json()
+        self.assertEqual(playlist["photos"], [self.file_url(photo)])
+
+    def test_parent_gets_thumbnail(self):
+        photo = self.photo()
+        self.client.force_login(self.parent)
+        self.assertEqual(self.client.get(self.file_url(photo, "thumb")).status_code, 200)
+
+    def test_nobody_else_gets_photos(self):
+        photo = self.photo()
+        url = self.file_url(photo)
+        self.assertEqual(self.client.get(url).status_code, 404)  # anonymous
+        self.assertEqual(self.client.get(reverse("display:photo_file", args=[photo.pk, "raw"])).status_code, 404)
+
+        kid = User.objects.create_user(username="kid", password="pw-12345!")
+        FamilyMembership.objects.create(account=self.account, user=kid, role="student")
+        self.client.force_login(kid)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        other_user, other = make_family("other")
+        self.client.force_login(other_user)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.logout()
+        self.pair_client(other)  # another family's display
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(reverse("display:photos_json")).json()["photos"], [])
+
+    def test_removed_or_paused_display_gets_no_photos(self):
+        photo = self.photo()
+        device = self.pair_client()
+        self.account.tier = FamilyAccount.TIER_FREE
+        self.account.save()
+        self.assertEqual(self.client.get(self.file_url(photo)).status_code, 404)
+        self.account.tier = FamilyAccount.TIER_FAMILY
+        self.account.save()
+        device.delete()
+        self.assertEqual(self.client.get(self.file_url(photo)).status_code, 404)
+        self.assertRedirects(self.client.get(reverse("display:photos_json")), reverse("display:pair"),
+                             fetch_redirect_response=False)
+
+
+class ScreensaverSettingsTests(PhotoTestCase):
+    def test_home_and_panels_carry_config(self):
+        device = self.pair_client()
+        self.photo()
+        device.sleep_start, device.sleep_end = datetime.time(21, 30), datetime.time(6, 30)
+        device.save()
+        home = self.client.get(reverse("display:home"))
+        self.assertContains(home, 'id="display-config"')
+        self.assertEqual(home.context["display_config"]["sleepStart"], "21:30")
+        panel = self.client.get(reverse("display:panel", args=["week"]))
+        config = json.loads(panel["HX-Trigger"])["displayConfig"]
+        self.assertEqual(config, {"screensaverMinutes": 5, "sleepStart": "21:30", "sleepEnd": "06:30",
+                                  "photoCount": 1, "photosUrl": reverse("display:photos_json")})
+
+    def test_parent_saves_settings(self):
+        device = pending_device(self.account)
+        self.client.force_login(self.parent)
+        url = reverse("display:device_settings", args=[device.pk])
+        self.client.post(url, {"screensaver_minutes": "10", "sleep_on": "1", "sleep_start": "22:00",
+                               "sleep_end": "06:00"})
+        device.refresh_from_db()
+        self.assertEqual(device.screensaver_minutes, 10)
+        self.assertEqual((device.sleep_start, device.sleep_end), (datetime.time(22), datetime.time(6)))
+
+        self.client.post(url, {"screensaver_minutes": "0"})
+        device.refresh_from_db()
+        self.assertEqual(device.screensaver_minutes, 0)
+        self.assertIsNone(device.sleep_start)
+
+    def test_bad_settings_are_ignored(self):
+        device = pending_device(self.account)
+        self.client.force_login(self.parent)
+        url = reverse("display:device_settings", args=[device.pk])
+        self.client.post(url, {"screensaver_minutes": "7"})
+        self.client.post(url, {"screensaver_minutes": "x"})
+        response = self.client.post(url, {"screensaver_minutes": "5", "sleep_on": "1", "sleep_start": "22:00",
+                                          "sleep_end": "22:00"}, follow=True)
+        self.assertContains(response, "Pick when the screen should go dark")
+        device.refresh_from_db()
+        self.assertEqual(device.screensaver_minutes, 5)
+        self.assertIsNone(device.sleep_start)
+
+    def test_cannot_change_another_familys_display(self):
+        _user, other = make_family("other")
+        theirs = pending_device(other)
+        self.client.force_login(self.parent)
+        response = self.client.post(reverse("display:device_settings", args=[theirs.pk]), {"screensaver_minutes": "0"})
+        self.assertEqual(response.status_code, 404)
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.screensaver_minutes, 5)

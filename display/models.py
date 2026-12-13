@@ -9,9 +9,11 @@ next refresh.
 
 import hashlib
 import secrets
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.files.storage import storages
 from django.db import models
 from django.utils import timezone
 
@@ -44,12 +46,25 @@ class DisplayDevice(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # #433 — photo screensaver after this many idle minutes (0 = off), and
+    # optional overnight hours when the screen goes dark instead. Times are
+    # the tablet's own clock.
+    screensaver_minutes = models.PositiveSmallIntegerField(default=5, db_default=5)
+    sleep_start = models.TimeField(null=True, blank=True)
+    sleep_end = models.TimeField(null=True, blank=True)
+
+    SCREENSAVER_CHOICES = [(0, "Off"), (1, "1 minute"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"),
+                           (15, "15 minutes"), (30, "30 minutes")]
 
     class Meta:
         ordering = ["created_at", "id"]
 
     def __str__(self):
         return f"{self.name} ({self.account})"
+
+    @property
+    def has_sleep_hours(self):
+        return self.sleep_start is not None and self.sleep_end is not None and self.sleep_start != self.sleep_end
 
     @property
     def is_paired(self):
@@ -96,3 +111,38 @@ class DisplayDevice(models.Model):
         if not raw:
             return None
         return cls.objects.select_related("account").filter(token_hash=hash_token(raw)).first()
+
+
+# ── Photos for the screensaver (#433) ─────────────────────────────────────
+
+def photo_storage():
+    """Private storage (settings.STORAGES["photos"]): never publicly served."""
+    return storages["photos"]
+
+
+def _photo_path(instance, filename):
+    return f"{instance.account_id}/{uuid.uuid4().hex}.jpg"
+
+
+def _thumb_path(instance, filename):
+    return f"{instance.account_id}/{uuid.uuid4().hex}_thumb.jpg"
+
+
+class Photo(models.Model):
+    """A family photo for the wall display's screensaver. Stored re-encoded
+    (see display.photos) so location and camera details never get kept."""
+
+    account = models.ForeignKey("core.FamilyAccount", on_delete=models.CASCADE, related_name="photos")
+    image = models.FileField(storage=photo_storage, upload_to=_photo_path)
+    thumbnail = models.FileField(storage=photo_storage, upload_to=_thumb_path)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return f"Photo {self.pk} ({self.account})"

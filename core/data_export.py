@@ -195,5 +195,13 @@ def build_export_zip(account):
         zf.writestr("routine_step_completions.csv", _csv_bytes(
             ["id", "step_id", "date", "completed_at", "completed_by_id"],
             RoutineStepCompletion.objects.filter(step__routine__account=account)))
+        # #433 — the wall display's photos, as the JPEGs we store (already
+        # compressed, so stored rather than deflated again).
+        from display.models import Photo  # noqa: PLC0415
+
+        for photo in Photo.objects.filter(account=account).order_by("id"):
+            with photo.image.open("rb") as fh:
+                info = zipfile.ZipInfo(f"photos/{photo.pk}.jpg", date_time=photo.uploaded_at.timetuple()[:6])
+                zf.writestr(info, fh.read(), compress_type=zipfile.ZIP_STORED)
 
     return buf.getvalue()
