@@ -1,0 +1,11 @@
+{% for e in events %}
+<li class="flex items-start gap-3 rounded-xl bg-slate-50 px-3 py-2" data-testid="display-event">
+  <span class="mt-1.5 h-3 w-3 shrink-0 rounded-full" style="background: {{ e.color }}" aria-hidden="true"></span>
+  <div class="min-w-0">
+    <p class="text-lg font-semibold leading-snug">{{ e.title }}</p>
+    <p class="text-base text-slate-500">{{ e.time_label }}</p>
+  </div>
+</li>
+{% empty %}
+<li class="px-1 text-lg text-slate-400">Nothing planned</li>
+{% endfor %}

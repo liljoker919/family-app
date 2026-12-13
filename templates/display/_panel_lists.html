@@ -1,0 +1,19 @@
+<div data-testid="panel-lists">
+  <div class="flex gap-2 overflow-x-auto pb-1" role="tablist">
+    {% for sl in lists %}
+    <button type="button" role="tab" aria-selected="{% if sl.pk == current.pk %}true{% else %}false{% endif %}"
+            onclick="showPanel('lists', '?list={{ sl.pk }}')" data-testid="display-list-tab"
+            class="shrink-0 rounded-full px-5 py-3 text-lg font-semibold
+                   {% if sl.pk == current.pk %}bg-brand-navy text-white{% else %}bg-white text-slate-600 shadow-sm{% endif %}">
+      {% if sl.emoji %}{{ sl.emoji }} {% endif %}{{ sl.name }}
+    </button>
+    {% endfor %}
+  </div>
+  <ul class="mt-4 grid gap-2 md:grid-cols-2" data-testid="display-list-items">
+    {% for item in items %}
+      {% include "display/_item.html" %}
+    {% empty %}
+    <li class="text-lg text-slate-400">Nothing on {{ current.name }}.</li>
+    {% endfor %}
+  </ul>
+</div>

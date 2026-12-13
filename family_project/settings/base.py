@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     "tasks",
     "school",
     "chores",
+    "display",
     "helpcenter",
     "djstripe",
     "django_ses",

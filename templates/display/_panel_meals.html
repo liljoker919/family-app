@@ -1,0 +1,18 @@
+<div class="grid gap-3 landscape:lg:grid-cols-7 md:grid-cols-2" data-testid="panel-meals">
+  {% for day in meal_days %}
+  <section class="rounded-2xl bg-white p-3 shadow-sm {% if day.is_today %}ring-2 ring-brand-terracotta{% endif %}">
+    <h2 class="text-xl font-bold text-brand-navy">{{ day.label }}</h2>
+    <p class="text-base text-slate-500">{{ day.date|date:"M j" }}</p>
+    <ul class="mt-2 space-y-2">
+      {% for plan in day.plans %}
+      <li class="rounded-xl bg-slate-50 px-3 py-2">
+        <p class="text-sm font-semibold uppercase tracking-wide text-slate-500">{{ plan.get_meal_type_display }}</p>
+        <p class="text-lg font-semibold leading-snug">{{ plan.recipe.title }}</p>
+      </li>
+      {% empty %}
+      <li class="text-lg text-slate-400">—</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>

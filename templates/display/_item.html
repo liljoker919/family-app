@@ -1,0 +1,11 @@
+<li data-item>
+  <button type="button" data-testid="display-item-tick" data-done="{{ item.checked|yesno:'true,false' }}"
+          hx-post="{% url 'display:tick_item' item.pk %}" hx-vals='{"done": "{{ item.checked|yesno:'0,1' }}"}'
+          hx-target="closest [data-item]" hx-swap="outerHTML"
+          class="flex w-full items-center gap-3 rounded-xl border-2 bg-white px-4 py-3 text-left text-lg font-medium
+                 {% if item.checked %}border-emerald-200 text-slate-400 line-through{% else %}border-slate-200 active:bg-slate-100{% endif %}">
+    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 text-xl
+                 {% if item.checked %}border-emerald-500 bg-emerald-500 text-white{% else %}border-slate-300{% endif %}" aria-hidden="true">{% if item.checked %}✓{% endif %}</span>
+    <span class="min-w-0 flex-1">{{ item }}</span>
+  </button>
+</li>

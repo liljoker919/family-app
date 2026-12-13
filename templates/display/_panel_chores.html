@@ -1,0 +1,18 @@
+<div data-testid="panel-chores">
+  <h2 class="text-2xl font-bold text-brand-navy">✅ Chores today</h2>
+  <div class="mt-3 grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))]">
+    {% for column in columns %}
+      {% include "display/_chore_column.html" %}
+    {% empty %}
+    <p class="text-lg text-slate-400">No chores today.</p>
+    {% endfor %}
+  </div>
+  {% if routines %}
+  <h2 class="mt-8 text-2xl font-bold text-brand-navy">Routines</h2>
+  <div class="mt-3 grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))]">
+    {% for card in routines %}
+      {% include "display/_routine.html" %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

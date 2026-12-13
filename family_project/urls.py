@@ -38,6 +38,7 @@ urlpatterns = [
     path("tasks/", include("tasks.urls", namespace="tasks")),
     path("school/", include("school.urls", namespace="school")),
     path("chores/", include("chores.urls", namespace="chores")),
+    path("display/", include("display.urls", namespace="display")),
     path("help/", include("helpcenter.urls", namespace="help")),
 ]
 
