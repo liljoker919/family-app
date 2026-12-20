@@ -855,3 +855,28 @@ class MemberColorsTestCase(_RecurringBase):
         self.assertEqual(ExternalCalendarFeed.objects.get(account=self.account).member, self.kid)
         page = self.client.get("/calendar/settings/")
         self.assertContains(page, "Maya")
+
+
+class CalendarViewQueryParamTestCase(_RecurringBase):
+    """#436 — ?view= opens the matching FullCalendar view so a view can be
+    linked to directly; the client resolves everything else (remembered
+    view, phone/desktop default) when the param is absent or invalid."""
+
+    def test_valid_view_params_map_to_fullcalendar_views(self):
+        cases = {
+            "month": "dayGridMonth",
+            "week": "timeGridWeek",
+            "day": "timeGridDay",
+            "agenda": "listMonth",
+        }
+        for param, fc_view in cases.items():
+            response = self.client.get(f"/calendar/?view={param}")
+            self.assertContains(response, f'data-requested-view="{fc_view}"')
+
+    def test_invalid_view_param_falls_back_to_empty(self):
+        response = self.client.get("/calendar/?view=bogus")
+        self.assertContains(response, 'data-requested-view=""')
+
+    def test_missing_view_param_falls_back_to_empty(self):
+        response = self.client.get("/calendar/")
+        self.assertContains(response, 'data-requested-view=""')
