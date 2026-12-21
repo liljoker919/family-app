@@ -11,3 +11,11 @@ pytest>=8.3.0
 pytest-django>=4.9.0
 pytest-playwright>=0.5.2
 pytest-html>=4.1.1
+
+# Lint (#483) — ruff.toml holds the rule set. `ruff format` is a follow-up,
+# not wired in here.
+ruff>=0.7.0
+
+# Coverage (#483) — the nightly Unit Tests run wraps `manage.py test` with
+# this and fails below the floor in `.coveragerc`.
+coverage>=7.6.0

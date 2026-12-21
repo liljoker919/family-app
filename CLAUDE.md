@@ -14,6 +14,8 @@ school, meals and recipes, shopping, vehicles, property and vacations
 - `python manage.py migrate --settings=family_project.settings.dev` and `runserver --settings=family_project.settings.dev`
 - Unit tests: `python manage.py test --settings=family_project.settings.ci`
 - Migration check: `python manage.py makemigrations --check --dry-run`
+- Lint: `ruff check .` (rule set and exclusions in `ruff.toml`; `ruff format` is a follow-up, not wired in yet)
+- Coverage: `coverage run manage.py test --settings=family_project.settings.ci && coverage report` (config in `.coveragerc`)
 
 ## Rules
 - Roadmap: GitHub milestones "Release 3: Hub" and "Release 4: Smart" (Skylight parity). Build only what an issue's acceptance criteria ask for.
@@ -22,6 +24,37 @@ school, meals and recipes, shopping, vehicles, property and vacations
 - Kid permissions follow `docs/KID_PERMISSIONS.md`.
 - Migrations are additive (expand/contract, `docs/deploy/migrations.md`).
 - Work on branches and open PRs; don't push to `main`.
+
+## Sources of truth
+
+| Topic | Lives in |
+|---|---|
+| Roadmap | GitHub milestones "Release 3: Hub" and "Release 4: Smart" |
+| Plan gating (Free vs. Family) | `docs/PLANS.md` (#446) |
+| Help center rules | `templates/help/topics/`, `helpcenter/content.py` (#459) |
+| Kid permissions | `docs/KID_PERMISSIONS.md` (#448) |
+| Migration safety (expand/contract, lock handling) | `docs/deploy/migrations.md` (#454) |
+| TLS / certbot | `docs/deploy/tls-certbot.md` (#344) |
+| Postgres-in-Docker cutover | `docs/deploy/postgres-migration.md` |
+| Self-hosted analytics (Umami) | `docs/deploy/umami-analytics.md` (#358) |
+| Data retention | `docs/deploy/data-retention.md` |
+| Site-down / redeploy steps | `docs/runbooks/site-down.md` |
+| Backup locations, restore steps | `docs/runbooks/backup-restore.md` |
+| CI/CD gate, Dependabot | `.github/workflows/`, `.github/dependabot.yml`, this file's Rules above |
+| Verifying a change end to end | `.claude/skills/verify/SKILL.md` |
+| Nightly run status | the open "Nightly status" issue (label `nightly-status`) |
+
+## Decisions
+
+Each settled owner decision, one line: who, date, issue. Seeded from closed issues and docs that
+record a date — add a line here only when a decision is actually dated somewhere, don't guess.
+
+- liljoker919, 2026-12-10, #448 — kids see the whole family's chore/routine/stars chart, but can
+  only tick off items assigned to their own member (`docs/KID_PERMISSIONS.md`).
+- liljoker919, 2026-12-19, #483 — CI gate splits by speed: lint + security scan +
+  `makemigrations --check` on every PR (required, fast); unit/integration tests on push to
+  `main` only where a deploy depends on them; the full suite (coverage, E2E, migrations from an
+  empty DB, security) nightly; BrowserStack cross-browser weekly.
 
 ## Weekly sprint workflow
 
