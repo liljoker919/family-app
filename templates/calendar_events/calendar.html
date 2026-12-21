@@ -82,6 +82,8 @@
        class="p-2 sm:p-4"
        data-url-events="{% url 'calendar_events:events_json' %}"
        data-filter-key="famly.calendar.hiddenMembers.{{ request.user.pk }}.{{ request.account.pk }}"
+       data-view-key="famly.calendar.lastView.{{ request.user.pk }}.{{ request.account.pk }}"
+       data-requested-view="{{ requested_view }}"
        data-url-event-create="{% url 'calendar_events:event_create' %}"
        data-url-event-update="{% url 'calendar_events:event_update' 0 %}"
        data-url-event-delete="{% url 'calendar_events:event_delete' 0 %}"
@@ -371,11 +373,25 @@
 
   /* ── FullCalendar ─────────────────────────────────────────────────────── */
   // #456 — on a phone the month grid is too cramped to read: start on the
-  // List view and move the Month/Week/List switcher under the calendar.
+  // Agenda (list) view and move the Month/Week/Day/Agenda switcher under
+  // the calendar.
   const isPhone = window.matchMedia('(max-width: 639px)').matches;
 
+  // #436 — the view a user is shown, in priority order: an explicit
+  // ?view= query param, the last view remembered on this device, then the
+  // phone/desktop default.
+  const viewKey = calEl.dataset.viewKey;
+  const VALID_VIEWS = ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listMonth'];
+  let storedView = '';
+  try { storedView = localStorage.getItem(viewKey) || ''; } catch (e) { /* storage blocked: ignore */ }
+
+  const requestedView = calEl.dataset.requestedView;
+  const initialView = VALID_VIEWS.includes(requestedView) ? requestedView
+    : VALID_VIEWS.includes(storedView) ? storedView
+    : (isPhone ? 'listMonth' : 'dayGridMonth');
+
   const calendar = new FullCalendar.Calendar(calEl, {
-    initialView: isPhone ? 'listMonth' : 'dayGridMonth',
+    initialView: initialView,
     height: 'auto',
     firstDay: 0,
     nowIndicator: true,
@@ -383,13 +399,14 @@
 
     headerToolbar: isPhone
       ? { left: 'prev,next', center: 'title', right: 'today' }
-      : { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listMonth' },
-    footerToolbar: isPhone ? { center: 'dayGridMonth,timeGridWeek,listMonth' } : false,
+      : { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay,listMonth' },
+    footerToolbar: isPhone ? { center: 'dayGridMonth,timeGridWeek,timeGridDay,listMonth' } : false,
     buttonText: {
       today: 'Today',
       month: 'Month',
       week:  'Week',
-      list:  'List',
+      day:   'Day',
+      list:  'Agenda',
     },
     eventTimeFormat: {
       hour:     'numeric',
@@ -430,6 +447,11 @@
           info.el.style.paddingLeft = `${colors.length * 3}px`;
         }
       }
+    },
+
+    /** Remember the last view picked on this device (#436) */
+    viewDidMount: function (info) {
+      try { localStorage.setItem(viewKey, info.view.type); } catch (e) { /* storage blocked: ignore */ }
     },
   });
 

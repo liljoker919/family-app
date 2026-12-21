@@ -109,6 +109,17 @@ def _fetch_ical_events(ical_url, provider, start_dt, end_dt):
 
 # ── Views ─────────────────────────────────────────────────────────────────────
 
+#427, #424 — short names used in the ?view= query param and, once switched
+# to, remembered in localStorage; mapped here to the FullCalendar view they
+# open. Agenda is the existing list view, just relabeled (#436).
+VIEW_PARAM_MAP = {
+    "month": "dayGridMonth",
+    "week": "timeGridWeek",
+    "day": "timeGridDay",
+    "agenda": "listMonth",
+}
+
+
 class CalendarView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
     template_name = "calendar_events/calendar.html"
 
@@ -117,6 +128,9 @@ class CalendarView(LoginRequiredMixin, SubscriptionRequiredMixin, TemplateView):
         from core.models import FamilyMember  # noqa: PLC0415
 
         context["members"] = FamilyMember.objects.filter(account=self.request.account)
+        # Invalid or missing ?view= falls back to "" — the client then uses
+        # the remembered view, or the phone/desktop default.
+        context["requested_view"] = VIEW_PARAM_MAP.get(self.request.GET.get("view", ""), "")
         return context
 
 

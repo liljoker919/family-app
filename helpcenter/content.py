@@ -85,6 +85,11 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(19, date(2026, 12, 20), "Day and Agenda calendar views",
+             "The calendar now offers Day and Agenda views alongside Month and Week. Agenda is the list view, "
+             "renamed. On a phone the calendar still opens in Agenda; Hey Famly now remembers the last view you "
+             "picked on each device.",
+             "calendar", "overview"),
     WhatsNew(18, date(2026, 12, 13), "Photo screensaver for the wall display",
              "Upload family photos and your wall display plays them as a slideshow when nobody is using it. Tap to "
              "go back to the calendar. You can also have the screen go dark overnight. Photos are private to your "
