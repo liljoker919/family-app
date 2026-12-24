@@ -1,0 +1,39 @@
+# Starter lint config for #483 — pyflakes (F), pycodestyle errors (E) and
+# import sorting (I). `ruff format` is a separate follow-up (not this change).
+target-version = "py311"
+line-length = 120
+
+exclude = [
+    "**/migrations/*.py",
+]
+
+[lint]
+select = ["E", "F", "I"]
+ignore = [
+    # Line length is `ruff format`'s job (a separate follow-up, not this
+    # change) — enforcing it here without the formatter would mean fixing
+    # ~300 existing long lines by hand, which is the mass reformatting this
+    # change is explicitly scoped to avoid.
+    "E501",
+]
+
+# Pre-existing violations in files that pre-date this lint config.
+# Fix them in a dedicated formatting follow-up, not in this PR.
+[lint.per-file-ignores]
+"calendar_events/tests.py" = ["I001", "F401"]
+"calendar_events/views.py" = ["I001"]
+"chores/views.py" = ["I001"]
+"core/apps.py" = ["I001"]
+"core/data_export.py" = ["I001"]
+"core/tests.py" = ["I001"]
+"core/tests_history.py" = ["I001"]
+"core/urls.py" = ["I001"]
+"core/views.py" = ["I001"]
+"e2e/chores_test.py" = ["I001"]
+"e2e/coverage_test.py" = ["I001"]
+"family_project/settings/dev.py" = ["F405"]
+"property/views.py" = ["F841"]
+"school/tests.py" = ["I001"]
+"shopping/models.py" = ["I001"]
+"tasks/views.py" = ["I001", "F401"]
+"vacations/views.py" = ["I001"]

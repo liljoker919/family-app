@@ -4,8 +4,17 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # One weekly PR for routine updates instead of one per package.
+      # Django itself is excluded below so a major version never rides along
+      # in a group PR unreviewed.
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # Django 6 needs Python 3.12+; CI, deploy and production run 3.11 (#491).
+      # Django major versions need manual review — never auto-proposed.
       # Move to Django 6 together with a Python upgrade, as its own issue.
       - dependency-name: "django"
         update-types: ["version-update:semver-major"]
@@ -13,3 +22,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"

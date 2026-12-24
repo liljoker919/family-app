@@ -1,0 +1,28 @@
+[run]
+branch = true
+source =
+    calendar_events
+    chores
+    cookbook
+    core
+    display
+    family_project
+    helpcenter
+    property
+    school
+    shopping
+    tasks
+    vacations
+    vehicles
+omit =
+    */migrations/*
+    */tests*.py
+    manage.py
+
+[report]
+skip_covered = false
+show_missing = true
+# fail_under intentionally not set here yet — #483 asks for the current
+# measured number, rounded down. Run `coverage run manage.py test
+# --settings=family_project.settings.ci && coverage report` once, then set
+# fail_under to that number (never higher) in a follow-up commit.
