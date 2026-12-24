@@ -1,3 +1,4 @@
 # Installed to /etc/cron.d/family-app-backup by deploy/setup.sh.
-# Nightly SQLite backup at 3am, synced to S3 if BACKUP_S3_BUCKET is set in /etc/family-app/env.
-0 3 * * * ec2-user /srv/family-app/deploy/backup-db.sh >> /var/log/family-app/backup.log 2>&1
+# Nightly Postgres backup at 03:00 server time (UTC), uploaded to S3 when BACKUP_S3_BUCKET is set
+# in /etc/family-app/env. Runs as ec2-user, never root (docs/deploy/postgres-migration.md, step 1).
+0 3 * * * ec2-user /srv/family-app/deploy/backup-db-postgres.sh >> /var/log/family-app/backup.log 2>&1

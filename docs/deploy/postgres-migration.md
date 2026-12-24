@@ -73,6 +73,8 @@ sudo /srv/family-app/deploy/backup-db.sh
 ls -la /srv/family-app/backups
 ```
 
+_The SQLite script `backup-db.sh` was removed in #489, after the cutover was complete. This step is kept as a record of how the cutover ran._
+
 ## 5. Export all data from SQLite (still running on the current, pre-Postgres deploy)
 
 ```bash
@@ -156,7 +158,7 @@ Then install the cron job and test it — as `ec2-user`, matching how cron actua
 
 ```bash
 sudo chmod +x /srv/family-app/deploy/backup-db-postgres.sh
-sudo cp /srv/family-app/deploy/family-app-backup-postgres.cron /etc/cron.d/family-app-backup
+sudo cp /srv/family-app/deploy/family-app-backup.cron /etc/cron.d/family-app-backup
 /srv/family-app/deploy/backup-db-postgres.sh   # one manual run to confirm it works — no sudo
 ls -la /srv/family-app/backups
 ```

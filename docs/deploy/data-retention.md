@@ -32,6 +32,8 @@ aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_S3_BUCKET" \
 aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_S3_BUCKET"
 ```
 
+**Status (2026-12-24):** done. The bucket has the rule `expire-family-app-db-30d` (prefix `family-app-db/`, expire after 30 days), added in the S3 console (#489).
+
 If the bucket already has other rules, `put-bucket-lifecycle-configuration` **replaces** them.
 Get the current rules first and include them in the new configuration.
 

@@ -1,0 +1,62 @@
+name: Backup Freshness
+
+# Alerts when last night's production Postgres backup (deploy/backup-db-postgres.sh,
+# cron 03:00 UTC on the server) didn't reach S3 or looks truncated (#489).
+# It runs here, not on the server, so a server that's down still raises the alert.
+# nightly-report.yml logs each scheduled run on the "Nightly status" issue, opens
+# "Nightly failure: Backup Freshness" (bug, source:nightly) on failure, and closes
+# it on the next passing run.
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # two hours after the backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BACKUP_PREFIX: family-app-db/
+
+jobs:
+  check:
+    name: Newest backup is fresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      # A dedicated IAM user with only s3:ListBucket on the family-app-db/ prefix
+      # (docs/runbooks/backup-restore.md, "Backup-freshness alert"). The bucket name is
+      # a secret too, so it isn't published in this public repo.
+      - name: Check the secrets are set
+        env:
+          KEY_ID: ${{ secrets.FAMILY_APP_BACKUP_AWS_ACCESS_KEY_ID }}
+          SECRET: ${{ secrets.FAMILY_APP_BACKUP_AWS_SECRET_ACCESS_KEY }}
+          BUCKET: ${{ secrets.FAMILY_APP_BACKUP_BUCKET }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$SECRET" ] || [ -z "$BUCKET" ]; then
+            echo "::error::Set FAMILY_APP_BACKUP_AWS_ACCESS_KEY_ID, FAMILY_APP_BACKUP_AWS_SECRET_ACCESS_KEY and FAMILY_APP_BACKUP_BUCKET (see docs/runbooks/backup-restore.md)."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.FAMILY_APP_BACKUP_AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.FAMILY_APP_BACKUP_AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: List backups
+        env:
+          BUCKET: ${{ secrets.FAMILY_APP_BACKUP_BUCKET }}
+        run: aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "$BACKUP_PREFIX" --output json > listing.json
+
+      - name: Check the newest backup
+        run: python deploy/backup_freshness.py listing.json

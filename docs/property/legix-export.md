@@ -52,7 +52,7 @@ Also take a full database backup immediately before deploying the removal migrat
 waiting for its 3am schedule:
 
 ```bash
-sudo /srv/family-app/deploy/backup-db.sh
+/srv/family-app/deploy/backup-db-postgres.sh   # as ec2-user, no sudo
 ```
 
 See `LAUNCH_CHECKLIST.md` §2.3 ("Point of No Return — Data Migrations") for the full
