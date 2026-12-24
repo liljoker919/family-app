@@ -66,7 +66,7 @@ systemctl enable nginx
 systemctl restart nginx
 
 echo "── Installing nightly DB backup cron job ────────────────────────────────"
-chmod +x "$APP_DIR/deploy/backup-db.sh"
+chmod +x "$APP_DIR/deploy/backup-db-postgres.sh"
 cp "$APP_DIR/deploy/family-app-backup.cron" /etc/cron.d/family-app-backup
 chmod 644 /etc/cron.d/family-app-backup
 

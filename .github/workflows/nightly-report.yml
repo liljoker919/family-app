@@ -6,7 +6,7 @@ name: Nightly report
 # - on failure, opens a bug labeled source:nightly, or comments on the open one.
 on:
   workflow_run:
-    workflows: ["Unit Tests", "Security Scan", "E2E Tests"]
+    workflows: ["Unit Tests", "Security Scan", "E2E Tests", "Backup Freshness"]
     types: [completed]
 
 permissions:
@@ -60,4 +60,16 @@ jobs:
           Opened automatically by the Nightly report workflow. A red nightly comes before feature work.
           BODY
             gh issue create -R "$REPO" --title "$title" --label bug --label source:nightly --body-file body.md
+          fi
+
+      # The backup check is a condition, not a test: once a scheduled run passes again,
+      # its failure issue is resolved, so close it (#489). Test failures stay open for triage.
+      - name: Close the backup failure issue once the check passes
+        if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.name == 'Backup Freshness'
+        run: |
+          title="Nightly failure: $WF"
+          existing=$(gh issue list -R "$REPO" --label source:nightly --state open --json number,title \
+            -q ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" -R "$REPO" --comment "Resolved: the scheduled backup check passed on $(date -u +%Y-%m-%d). $RUN_URL"
           fi

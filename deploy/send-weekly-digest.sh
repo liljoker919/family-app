@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Weekly digest email, run on the Lightsail instance via cron (see
-# family-app-digest.cron). Mirrors backup-db.sh's structure (#384).
+# family-app-digest.cron). Mirrors backup-db-postgres.sh's structure (#384).
 set -euo pipefail
 
 APP_DIR=/srv/family-app
