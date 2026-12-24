@@ -2141,6 +2141,7 @@ class RobotsAndSitemapTestCase(TestCase):
         self.assertEqual(response["Content-Type"], "text/plain")
         self.assertContains(response, "Disallow: /dashboard/")
         self.assertContains(response, "Disallow: /admin/")
+        self.assertContains(response, "Disallow: /healthz/")
         self.assertContains(response, "Sitemap: https://heyfamlyapp.com/sitemap.xml")
         self.assertNotContains(response, "Disallow: /$")
 
@@ -2712,3 +2713,38 @@ class LockReportCommandTestCase(TestCase):
         out = io.StringIO()
         call_command("lock_report", stdout=out)
         self.assertIn("only supported on PostgreSQL", out.getvalue())
+
+
+class HealthCheckViewTest(TestCase):
+    """#480 — /healthz/ returns 200 when the DB answers and 503 when it doesn't.
+    No login, no session cookie, excluded from robots.txt and sitemap."""
+
+    def test_returns_200_when_db_up(self):
+        response = self.client.get("/healthz/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_returns_503_when_db_fails(self):
+        from unittest.mock import patch  # noqa: PLC0415
+
+        with patch("django.db.connection.cursor", side_effect=Exception("DB error")):
+            response = self.client.get("/healthz/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "error"})
+
+    def test_no_login_required(self):
+        # Unauthenticated client must not be redirected to /accounts/login/
+        response = self.client.get("/healthz/")
+        self.assertEqual(response.status_code, 200)
+
+    def test_no_session_cookie_set(self):
+        response = self.client.get("/healthz/")
+        self.assertNotIn("sessionid", response.cookies)
+
+    def test_content_type_is_json(self):
+        response = self.client.get("/healthz/")
+        self.assertIn("application/json", response["Content-Type"])
+
+    def test_not_in_sitemap(self):
+        response = self.client.get("/sitemap.xml")
+        self.assertNotContains(response, "/healthz/")

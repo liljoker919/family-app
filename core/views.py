@@ -9,7 +9,7 @@ from django.contrib.auth.views import PasswordResetConfirmView as DjangoPassword
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.templatetags.static import static
@@ -798,3 +798,18 @@ class FaviconRedirectView(RedirectView):
 
     def get_redirect_url(self, *args, **kwargs):
         return static("img/favicon.png")
+
+
+class HealthCheckView(View):
+    """#480 — /healthz/: 200 {"status":"ok"} when the DB answers a SELECT 1,
+    503 {"status":"error"} when it doesn't. No auth, no session, no template."""
+
+    def get(self, request):
+        from django.db import connection  # noqa: PLC0415
+
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        except Exception:
+            return JsonResponse({"status": "error"}, status=503)
+        return JsonResponse({"status": "ok"})

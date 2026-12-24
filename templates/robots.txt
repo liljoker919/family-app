@@ -15,5 +15,6 @@ Disallow: /shopping/
 Disallow: /tasks/
 Disallow: /stripe/
 Disallow: /invitations/
+Disallow: /healthz/
 
 Sitemap: https://heyfamlyapp.com/sitemap.xml
