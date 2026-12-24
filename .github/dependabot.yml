@@ -13,6 +13,8 @@ updates:
           - "minor"
           - "patch"
     ignore:
+      # Framework majors are never proposed (owner, 2026-12-24, #509); a monthly
+      # check (framework-majors.yml) opens an investigation issue instead.
       # Django 6 needs Python 3.12+; CI, deploy and production run 3.11 (#491).
       # Django major versions need manual review — never auto-proposed.
       # Move to Django 6 together with a Python upgrade, as its own issue.
