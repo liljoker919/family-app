@@ -42,6 +42,7 @@ school, meals and recipes, shopping, vehicles, property and vacations
 | Backup locations, restore steps | `docs/runbooks/backup-restore.md` |
 | CI/CD gate, Dependabot | `.github/workflows/`, `.github/dependabot.yml`, this file's Rules above |
 | Verifying a change end to end | `.claude/skills/verify/SKILL.md` |
+| Grooming the backlog (making issues Ready, splitting, sprint prep) | `.claude/skills/groom-backlog/SKILL.md` |
 | Nightly run status | the open "Nightly status" issue (label `nightly-status`) |
 
 ## Decisions
