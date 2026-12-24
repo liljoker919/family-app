@@ -4,6 +4,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # Django 6 needs Python 3.12+; CI, deploy and production run 3.11 (#491).
+      # Move to Django 6 together with a Python upgrade, as its own issue.
+      - dependency-name: "django"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
