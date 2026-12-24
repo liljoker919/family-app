@@ -60,3 +60,7 @@ If Certbot or anyone else modifies `/etc/nginx/conf.d/family-app.conf`
 directly on the box in the future, copy the result back into
 `deploy/nginx.conf` in the repo — this file is what a from-scratch rebuild
 uses, and it silently drifting from reality is exactly what happened here.
+
+## See also
+
+- `docs/runbooks/site-down.md` — certificate expiry is step 1a of the site-down runbook.

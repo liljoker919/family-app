@@ -6,12 +6,18 @@ Work top to bottom — each step narrows down which layer is broken.
 ## 0. Confirm it's actually down
 
 ```bash
-curl -I https://heyfamlyapp.com/
-curl -I https://heyfamlyapp.com/healthz   # once #480 ships a dedicated health endpoint
+curl -I https://heyfamlyapp.com/healthz/
 ```
 
-Until #480 lands, there's no `/healthz`; use the landing page (`/`) and check for a `200` and a
-real HTML body, not just a TLS handshake succeeding.
+Expect `HTTP/2 200` and `{"status":"ok"}`. Any other response (503, curl error, TLS failure) means
+something is broken. Also check the certificate expiry:
+
+```bash
+echo | openssl s_client -connect heyfamlyapp.com:443 -servername heyfamlyapp.com 2>/dev/null \
+  | openssl x509 -noout -dates
+```
+
+If the cert expired or is within 14 days, go to step 1a first.
 
 ## 1. SSH in and check the three things that keep the site up
 

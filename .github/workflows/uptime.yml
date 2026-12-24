@@ -1,0 +1,135 @@
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: "Simulate a failure by checking a nonexistent URL"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check heyfamlyapp.com
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Set check URL
+        id: target
+        run: |
+          if [ "${{ inputs.simulate_failure }}" = "true" ]; then
+            echo "url=https://heyfamlyapp.com/healthz-simulate-404/" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=https://heyfamlyapp.com/healthz/" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check /healthz/
+        id: health
+        run: |
+          HTTP=$(curl --max-time 15 -s -o /tmp/healthz_body -w "%{http_code}" \
+            "${{ steps.target.outputs.url }}" || echo "000")
+          echo "http_status=$HTTP" >> "$GITHUB_OUTPUT"
+          if [ "$HTTP" = "200" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check TLS certificate expiry
+        id: cert
+        run: |
+          DAYS=$(echo | timeout 10 openssl s_client \
+              -connect heyfamlyapp.com:443 -servername heyfamlyapp.com 2>/dev/null \
+            | openssl x509 -noout -enddate 2>/dev/null \
+            | sed 's/notAfter=//' \
+            | python3 -c "
+          import sys, datetime
+          raw = sys.stdin.read().strip()
+          exp = datetime.datetime.strptime(raw, '%b %d %H:%M:%S %Y %Z')
+          print(max((exp - datetime.datetime.utcnow()).days, 0))
+          " 2>/dev/null || echo "0")
+          echo "days_left=$DAYS" >> "$GITHUB_OUTPUT"
+          if [ "$DAYS" -lt 14 ]; then
+            echo "cert_ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "cert_ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Determine whether to open an issue (gate: 2 consecutive failures)
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          this_run_ok="true"
+          if [ "${{ steps.health.outputs.ok }}" = "false" ] || [ "${{ steps.cert.outputs.cert_ok }}" = "false" ]; then
+            this_run_ok="false"
+          fi
+          echo "this_run_ok=$this_run_ok" >> "$GITHUB_OUTPUT"
+
+          open_issue="false"
+          if [ "$this_run_ok" = "false" ]; then
+            prev=$(gh run list -R "${{ github.repository }}" --workflow=uptime.yml \
+              --status=completed --limit=1 --json conclusion \
+              -q '.[0].conclusion // "success"')
+            if [ "$prev" = "failure" ]; then
+              open_issue="true"
+            fi
+          fi
+          echo "open_issue=$open_issue" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update failure issue
+        if: steps.gate.outputs.open_issue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="heyfamlyapp.com is down or certificate expiring"
+          existing=$(gh issue list -R "${{ github.repository }}" \
+            --label source:nightly --state open --json number,title \
+            -q ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "${{ github.repository }}" --body \
+              "Still failing: health=${{ steps.health.outputs.ok }} (HTTP ${{ steps.health.outputs.http_status }}), cert_days=${{ steps.cert.outputs.days_left }}. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          else
+            gh issue create -R "${{ github.repository }}" \
+              --title "$TITLE" \
+              --label bug \
+              --label source:nightly \
+              --body "@liljoker919 — heyfamlyapp.com failed 2 consecutive health checks.
+
+**Health:** \`${{ steps.health.outputs.ok }}\` (HTTP \`${{ steps.health.outputs.http_status }}\`)
+**Certificate days left:** \`${{ steps.cert.outputs.days_left }}\`
+
+Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+See \`docs/runbooks/site-down.md\` for diagnosis steps."
+          fi
+
+      - name: Comment and close on recovery
+        if: steps.gate.outputs.this_run_ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="heyfamlyapp.com is down or certificate expiring"
+          existing=$(gh issue list -R "${{ github.repository }}" \
+            --label source:nightly --state open --json number,title \
+            -q ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "${{ github.repository }}" --body \
+              "Recovered. health=ok, cert_days=${{ steps.cert.outputs.days_left }}. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            gh issue close "$existing" -R "${{ github.repository }}" --reason completed
+          fi
+
+      - name: Fail the run if unhealthy (keeps run history accurate for the 2-failure gate)
+        if: steps.gate.outputs.this_run_ok == 'false'
+        run: |
+          echo "health=${{ steps.health.outputs.ok }} (HTTP ${{ steps.health.outputs.http_status }})"
+          echo "cert_days=${{ steps.cert.outputs.days_left }}"
+          exit 1

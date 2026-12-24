@@ -15,6 +15,7 @@ from .views import (
     DataExportView,
     FaviconRedirectView,
     GoogleSiteVerificationView,
+    HealthCheckView,
     InviteMembersView,
     LandingPageView,
     ManageSubscriptionView,
@@ -68,6 +69,7 @@ urlpatterns = [
     path("privacy/", PrivacyPolicyView.as_view(), name="privacy_policy"),
     path("terms/", TermsOfServiceView.as_view(), name="terms_of_service"),
     path("ops/", OpsDashboardView.as_view(), name="ops_dashboard"),
+    path("healthz/", HealthCheckView.as_view(), name="health_check"),
     path("robots.txt", RobotsTxtView.as_view(), name="robots_txt"),
     # Browsers request /favicon.ico on their own regardless of the <link
     # rel="icon"> in base.html; without this it 404s (#451).
