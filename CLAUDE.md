@@ -56,6 +56,9 @@ record a date — add a line here only when a decision is actually dated somewhe
   `makemigrations --check` on every PR (required, fast); unit/integration tests on push to
   `main` only where a deploy depends on them; the full suite (coverage, E2E, migrations from an
   empty DB, security) nightly; BrowserStack cross-browser weekly.
+- liljoker919, 2026-12-24, #509 — Dependabot never proposes framework major versions
+  (Django). A monthly check (`framework-majors.yml`) opens an "Investigate" issue when one ships;
+  the upgrade waits until every requirement supports it.
 
 ## Weekly sprint workflow
 
