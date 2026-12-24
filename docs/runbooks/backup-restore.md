@@ -103,11 +103,11 @@ docker rm -f restore-drill && rm "/tmp/$latest"
 ```
 
 The counts should match, or production should be slightly higher (rows added since the dump).
-Record each drill:
+Record each drill. Production had no calendar events at the first drill, so also compare a table with rows (for example tasks) next time.
 
 | Date | Dump | users (restored / prod) | events (restored / prod) | migrations (restored / prod) | Time to restore |
 | --- | --- | --- | --- | --- | --- |
-| _not yet run_ | | | | | |
+| 2026-12-24 | `pg-20261224-030002.sql.gz` (from S3) | 13 / 13 | 0 / 0 | 99 / 99 | about 2 min |
 
 ## Backup-freshness alert
 
