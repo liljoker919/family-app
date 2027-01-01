@@ -1316,6 +1316,13 @@ class EmailVerificationTestCase(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["verify@example.com"])
 
+    def test_manifest_service_worker_and_offline_page_not_gated(self):
+        """#506 — fetched by the browser/OS itself, never the user, so an
+        unverified founder must never be bounced to the verify-email wall."""
+        self.assertEqual(self.client.get("/manifest.webmanifest").status_code, 200)
+        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+        self.assertEqual(self.client.get("/offline/").status_code, 200)
+
 
 class CompedAccountTestCase(TestCase):
     """#389 — comped accounts get Family access without counting as paying."""
@@ -2748,3 +2755,72 @@ class HealthCheckViewTest(TestCase):
     def test_not_in_sitemap(self):
         response = self.client.get("/sitemap.xml")
         self.assertNotContains(response, "/healthz/")
+
+
+class PWAInstallTestCase(TestCase):
+    """#506 — installable to a phone's home screen: a manifest with icons,
+    and a service worker scoped to the whole app that only ever caches the
+    static app shell."""
+
+    def test_manifest_content_type_and_icons(self):
+        import json  # noqa: PLC0415
+
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/manifest+json")
+        data = json.loads(response.content)
+        self.assertEqual(data["name"], "Hey Famly")
+        self.assertEqual(data["start_url"], "/")
+        self.assertEqual(data["display"], "standalone")
+        sizes_and_purposes = {(icon["sizes"], icon["purpose"]) for icon in data["icons"]}
+        self.assertIn(("192x192", "any"), sizes_and_purposes)
+        self.assertIn(("512x512", "any"), sizes_and_purposes)
+        self.assertIn(("512x512", "maskable"), sizes_and_purposes)
+
+    def test_manifest_reachable_anonymously(self):
+        self.assertEqual(self.client.get("/manifest.webmanifest").status_code, 200)
+
+    def test_service_worker_served_at_root_with_right_headers(self):
+        response = self.client.get("/sw.js")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/javascript")
+        self.assertEqual(response["Service-Worker-Allowed"], "/")
+
+    def test_service_worker_reachable_anonymously(self):
+        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+
+    def test_service_worker_never_caches_html_or_json(self):
+        """The precached SHELL_URLS list is icons/manifest only — no page
+        or API path ever appears in it."""
+        source = self.client.get("/sw.js").content.decode()
+        self.assertNotIn(".html", source)
+        self.assertNotIn(".json", source)
+        self.assertNotIn("/dashboard/", source)
+        self.assertIn("navigate", source)  # still has the network-first path
+
+    def test_offline_page_renders(self):
+        response = self.client.get("/offline/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "offline")
+
+    def test_base_html_links_manifest_icons_and_service_worker(self):
+        user = User.objects.create_user(username="pwa_user", password="pass12345")
+        from core.models import FamilyAccount, FamilyMembership  # noqa: PLC0415
+
+        account = FamilyAccount.objects.create(
+            name="PWA Family", slug="pwa-family", owner=user, onboarding_complete=True,
+        )
+        FamilyMembership.objects.create(account=account, user=user, role="owner")
+        self.client.login(username="pwa_user", password="pass12345")
+
+        response = self.client.get("/dashboard/")
+        self.assertContains(response, 'rel="manifest"')
+        self.assertContains(response, 'rel="apple-touch-icon"')
+        self.assertContains(response, 'name="theme-color"')
+        self.assertContains(response, "serviceWorker")
+
+    def test_standalone_templates_link_manifest(self):
+        for url in ("/", "/accounts/login/", "/privacy/", "/terms/"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'rel="manifest"')

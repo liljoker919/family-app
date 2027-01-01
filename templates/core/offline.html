@@ -1,0 +1,48 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>You're offline — Hey Famly</title>
+  <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { navy: '#1A324E', sage: '#698069', terracotta: '#DA6C4A', 'terracotta-hover': '#B85A3E' }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="h-full bg-slate-900 flex items-center justify-center p-4">
+
+  <div class="w-full max-w-sm text-center">
+
+    <div class="flex justify-center mb-8">
+      <div class="flex items-center gap-3">
+        <img src="{% static 'img/sidebar_logo.png' %}" alt="" class="h-10 w-10">
+        <span class="text-white font-semibold text-xl tracking-tight">Hey Famly</span>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-2xl p-8">
+      <h1 class="text-xl font-semibold text-gray-900 mb-2">You're offline</h1>
+      <p class="text-sm text-gray-600">
+        Hey Famly can't reach the network right now. Check your connection and try again —
+        nothing here is lost.
+      </p>
+      <button type="button" onclick="window.location.reload()"
+              class="mt-6 w-full rounded-lg bg-brand-terracotta px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-terracotta-hover focus:outline-none focus:ring-2 focus:ring-brand-terracotta focus:ring-offset-2 transition-colors">
+        Try again
+      </button>
+    </div>
+
+  </div>
+
+</body>
+</html>
