@@ -15,6 +15,11 @@ Runs against one of two targets, picked by the SMOKE_TARGET env var:
 Kept in its own module (not e2e/browserstack_smoke/) because it runs with a
 plain local Playwright browser, not a BrowserStack CDP tunnel, and needs to
 work with no database at all when pointed at production.
+
+Only one test (test_sign_in_reaches_dashboard) actually submits the login
+form — every other test reuses the browser storage state it produces via a
+module-scoped fixture. django-ratelimit caps /accounts/login/ at 5/m, well
+below the one-per-test login this suite used to do.
 """
 
 import os
@@ -22,7 +27,7 @@ import os
 import pytest
 from playwright.sync_api import expect
 
-from e2e.helpers import DEFAULT_PASSWORD, PageHealth
+from e2e.helpers import DEFAULT_PASSWORD, PageHealth, create_account
 
 SMOKE_TARGET = os.environ.get("SMOKE_TARGET", "local")
 BASE_URL = os.environ.get("BASE_URL", "https://heyfamlyapp.com")
@@ -40,28 +45,69 @@ def _sign_in(page, base_url, username, password):
     page.wait_for_url("**/dashboard/")
 
 
-@pytest.fixture
-def smoke_page(request, browser):
-    """(page, base_url, username, password) for the selected SMOKE_TARGET.
+@pytest.fixture(scope="module")
+def _target(request):
+    """(base_url, username, password) for the selected SMOKE_TARGET, resolved
+    once per module.
 
-    Deliberately avoids requesting `live_server`/`db` (via fixture
-    parameters) unless actually targeting "local" — a production-targeted
-    run has no test database to set up.
+    For "local", the account is created directly via the ORM (not the
+    `account_factory`/`db` fixtures, which are function-scoped and can't be
+    used from a module-scoped fixture) using `django_db_blocker`, exactly
+    the mechanism pytest-django's own docs recommend for db access from
+    non-function-scoped fixtures.
     """
     if SMOKE_TARGET == "production":
         if not (E2E_TEST_USERNAME and E2E_TEST_PASSWORD):
             pytest.skip("E2E_TEST_USERNAME/E2E_TEST_PASSWORD not configured")
-        base_url, username, password = BASE_URL, E2E_TEST_USERNAME, E2E_TEST_PASSWORD
-    else:
-        live_server = request.getfixturevalue("live_server")
-        account_factory = request.getfixturevalue("account_factory")
-        user, _account = account_factory(tier="family", username="smoke_user")
-        base_url, username, password = live_server.url, user.username, DEFAULT_PASSWORD
+        return BASE_URL, E2E_TEST_USERNAME, E2E_TEST_PASSWORD
+
+    request.getfixturevalue("django_db_setup")
+    live_server = request.getfixturevalue("live_server")
+    django_db_blocker = request.getfixturevalue("django_db_blocker")
+    with django_db_blocker.unblock():
+        user, _account = create_account(tier="family", username="smoke_user")
+    return live_server.url, user.username, DEFAULT_PASSWORD
+
+
+@pytest.fixture(scope="module")
+def _storage_state(_target, browser):
+    """Signs in once for the whole module and hands back the resulting
+    browser storage state, so every other smoke test can start already
+    authenticated without its own trip through the login form."""
+    base_url, username, password = _target
+    context = browser.new_context()
+    page = context.new_page()
+    _sign_in(page, base_url, username, password)
+    state = context.storage_state()
+    context.close()
+    return state
+
+
+@pytest.fixture
+def smoke_page(_target, browser):
+    """An unauthenticated (page, base_url, username, password) — only for
+    tests that need the real sign-in form themselves (the landing page,
+    and the one test exercising sign-in)."""
+    base_url, username, password = _target
 
     context = browser.new_context()
     page = context.new_page()
     try:
         yield page, base_url, username, password
+    finally:
+        context.close()
+
+
+@pytest.fixture
+def authenticated_page(_target, _storage_state, browser):
+    """An already-signed-in (page, base_url), reusing the module's single
+    sign-in via its captured storage state."""
+    base_url, _username, _password = _target
+
+    context = browser.new_context(storage_state=_storage_state)
+    page = context.new_page()
+    try:
+        yield page, base_url
     finally:
         context.close()
 
@@ -85,11 +131,12 @@ def test_sign_in_reaches_dashboard(smoke_page):
     assert page.url.rstrip("/").endswith("/dashboard")
 
 
-def test_dashboard_renders_without_errors(smoke_page):
-    page, base_url, username, password = smoke_page
+def test_dashboard_renders_without_errors(authenticated_page):
+    page, base_url = authenticated_page
     health = PageHealth(page)
 
-    _sign_in(page, base_url, username, password)
+    response = page.goto(f"{base_url}/dashboard/")
+    assert response.ok
     page.wait_for_load_state("networkidle")
 
     assert "Dashboard" in page.title()
@@ -97,11 +144,10 @@ def test_dashboard_renders_without_errors(smoke_page):
     health.assert_clean("/dashboard/")
 
 
-def test_calendar_month_view_loads(smoke_page):
-    page, base_url, username, password = smoke_page
+def test_calendar_month_view_loads(authenticated_page):
+    page, base_url = authenticated_page
     health = PageHealth(page)
 
-    _sign_in(page, base_url, username, password)
     response = page.goto(f"{base_url}/calendar/")
     assert response.ok
     expect(page.locator(".fc-dayGridMonth-view")).to_be_visible()
@@ -110,11 +156,10 @@ def test_calendar_month_view_loads(smoke_page):
     health.assert_clean("/calendar/ (Month view)")
 
 
-def test_calendar_agenda_view_loads(smoke_page):
-    page, base_url, username, password = smoke_page
+def test_calendar_agenda_view_loads(authenticated_page):
+    page, base_url = authenticated_page
     health = PageHealth(page)
 
-    _sign_in(page, base_url, username, password)
     page.goto(f"{base_url}/calendar/")
     page.get_by_role("button", name="Agenda", exact=True).click()
     expect(page.locator(".fc-listMonth-view")).to_be_visible()
@@ -123,11 +168,9 @@ def test_calendar_agenda_view_loads(smoke_page):
     health.assert_clean("/calendar/ (Agenda view)")
 
 
-def test_tasks_shopping_cookbook_load(smoke_page):
-    page, base_url, username, password = smoke_page
+def test_tasks_shopping_cookbook_load(authenticated_page):
+    page, base_url = authenticated_page
     health = PageHealth(page)
-
-    _sign_in(page, base_url, username, password)
 
     problems = []
     for path in ["/tasks/", "/shopping/", "/cookbook/"]:
@@ -141,9 +184,9 @@ def test_tasks_shopping_cookbook_load(smoke_page):
     assert not problems, "\n".join(problems)
 
 
-def test_sign_out(smoke_page):
-    page, base_url, username, password = smoke_page
-    _sign_in(page, base_url, username, password)
+def test_sign_out(authenticated_page):
+    page, base_url = authenticated_page
+    page.goto(f"{base_url}/dashboard/")
 
     page.get_by_role("button", name="Sign out").click()
     page.wait_for_url("**/accounts/login/")
