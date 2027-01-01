@@ -37,6 +37,49 @@ def create_account(tier="free", username="e2e_user", onboarding_complete=True, p
     return user, account
 
 
+class PageHealth:
+    """Collects what went wrong on a page: uncaught JS errors, console
+    errors, and failed requests *with their URLs* — a console message like
+    "Failed to load resource: 404" alone doesn't say which resource.
+
+    Mirrors e2e/browserstack_smoke/conftest.py's PageHealth, kept separate
+    since that package isn't installed by the local/production smoke run.
+    """
+
+    def __init__(self, page):
+        self.page_errors = []
+        self.console_errors = []
+        self.failed_requests = []
+        page.on("pageerror", lambda exc: self.page_errors.append(str(exc)))
+        page.on("console", self._on_console)
+        page.on("response", self._on_response)
+        page.on("requestfailed", lambda req: self.failed_requests.append(f"FAILED {req.url} ({req.failure})"))
+
+    def _on_console(self, msg):
+        if msg.type == "error" and not msg.text.startswith("Failed to load resource"):
+            self.console_errors.append(msg.text)
+
+    def _on_response(self, response):
+        if response.status >= 400:
+            self.failed_requests.append(f"{response.status} {response.url}")
+
+    def reset(self):
+        self.page_errors.clear()
+        self.console_errors.clear()
+        self.failed_requests.clear()
+
+    def problems(self):
+        return (
+            [f"JS error: {e}" for e in self.page_errors]
+            + [f"console error: {e}" for e in self.console_errors]
+            + [f"request: {r}" for r in self.failed_requests]
+        )
+
+    def assert_clean(self, where):
+        problems = self.problems()
+        assert not problems, f"{where}: " + "; ".join(problems)
+
+
 def login_as(context, live_server, user, backend="django.contrib.auth.backends.ModelBackend"):
     """Pre-authenticates a Playwright BrowserContext as `user` by writing a
     real Django session row and handing the browser its session cookie —
