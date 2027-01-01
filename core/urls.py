@@ -19,6 +19,8 @@ from .views import (
     InviteMembersView,
     LandingPageView,
     ManageSubscriptionView,
+    ManifestView,
+    OfflineView,
     OnboardingCompleteView,
     OnboardingInviteView,
     OnboardingPlanView,
@@ -29,6 +31,7 @@ from .views import (
     ResendVerificationView,
     RobotsTxtView,
     SendInviteView,
+    ServiceWorkerView,
     SitemapXmlView,
     TermsOfServiceView,
     UpgradeRequiredView,
@@ -80,4 +83,10 @@ urlpatterns = [
     ),
     path("sitemap.xml", SitemapXmlView.as_view(), name="sitemap_xml"),
     path("google6daa5175f98eb867.html", GoogleSiteVerificationView.as_view(), name="google_site_verification"),
+    # PWA install support (#506). sw.js must live at the site root so its
+    # scope covers the whole app, not just wherever it happened to be served
+    # from — see ServiceWorkerView.
+    path("manifest.webmanifest", ManifestView.as_view(), name="manifest"),
+    path("sw.js", ServiceWorkerView.as_view(), name="service_worker"),
+    path("offline/", OfflineView.as_view(), name="offline"),
 ]

@@ -1,0 +1,15 @@
+{% load static %}
+<!-- PWA install support (#506): manifest + icons + service worker registration,
+     shared by base.html and every template that doesn't extend it. -->
+<link rel="manifest" href="{% url 'core:manifest' %}">
+<link rel="apple-touch-icon" href="{% static 'img/icons/apple-touch-icon.png' %}">
+<meta name="theme-color" content="#DA6C4A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hey Famly">
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js');
+    });
+  }
+</script>

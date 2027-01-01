@@ -766,6 +766,39 @@ class SitemapXmlView(TemplateView):
     content_type = "application/xml"
 
 
+class ManifestView(TemplateView):
+    """#506 — web app manifest at /manifest.webmanifest so Chrome (Android)
+    and Safari (iOS) can offer "Install"/"Add to Home Screen". Rendered from
+    a template rather than served as a plain static file so the icon URLs
+    go through {% static %} and pick up CompressedManifestStaticFilesStorage's
+    hashed filenames in production."""
+
+    template_name = "manifest.webmanifest"
+    content_type = "application/manifest+json"
+
+
+class ServiceWorkerView(TemplateView):
+    """#506 — /sw.js must be served from the site root: a service worker's
+    default scope is everything *below* the path it's served from, so
+    registering one served out of /static/ could never control the whole
+    app. Service-Worker-Allowed makes that scope explicit anyway."""
+
+    template_name = "sw.js"
+    content_type = "application/javascript"
+
+    def render_to_response(self, context, **response_kwargs):
+        response = super().render_to_response(context, **response_kwargs)
+        response["Service-Worker-Allowed"] = "/"
+        return response
+
+
+class OfflineView(TemplateView):
+    """#506 — branded fallback page sw.js shows for a navigation that fails
+    with no network and nothing cached to serve instead."""
+
+    template_name = "core/offline.html"
+
+
 class GoogleSiteVerificationView(TemplateView):
     """Google Search Console's HTML-file verification method — the file
     must keep serving at this exact path indefinitely, even after

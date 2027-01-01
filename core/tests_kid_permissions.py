@@ -138,6 +138,14 @@ class KidListsAccessTest(KidFamilyMixin, TestCase):
             with self.subTest(url=url):
                 self.assertRedirects(self.client.get(url), reverse("school:my_agenda"), fetch_redirect_response=False)
 
+    def test_kid_reaches_manifest_service_worker_and_offline_page(self):
+        """#506 — the browser/OS fetches these on a kid's device too (install
+        prompt, SW registration); StudentAccessMiddleware must never bounce
+        them to My Agenda like it does the parent-only pages above."""
+        for url in ["/manifest.webmanifest", "/sw.js", "/offline/"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
     def test_parent_still_sees_every_control(self):
         self.client.force_login(self.parent)
         detail = self.client.get(reverse("shopping:list_detail", args=[self.packing.pk]))

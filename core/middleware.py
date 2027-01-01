@@ -65,6 +65,12 @@ class StudentAccessMiddleware:
 
     ALLOWED_VIEW_NAMES = {
         "logout",
+        # #506 — the manifest, service worker and offline page are fetched
+        # by the browser/OS itself (install prompt, SW registration), not
+        # navigated to by the student, so they're never "parent-only" data.
+        "core:manifest",
+        "core:service_worker",
+        "core:offline",
         "school:my_agenda",
         "school:agenda_change_status",
         "school:assignment_detail",
@@ -130,7 +136,18 @@ class EmailVerificationMiddleware:
     members never get an EmailVerification row at all (see the model), so
     they're never affected."""
 
-    EXEMPT_PATH_PREFIXES = ("/verify-email/", "/accounts/logout/", "/admin/", "/profile/")
+    EXEMPT_PATH_PREFIXES = (
+        "/verify-email/",
+        "/accounts/logout/",
+        "/admin/",
+        "/profile/",
+        # #506 — fetched by the browser/OS itself; redirecting them to the
+        # verify-email wall would break SW registration and the install
+        # prompt for a founder who just hasn't verified their email yet.
+        "/manifest.webmanifest",
+        "/sw.js",
+        "/offline/",
+    )
 
     def __init__(self, get_response):
         self.get_response = get_response

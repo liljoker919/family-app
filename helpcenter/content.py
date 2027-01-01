@@ -56,6 +56,8 @@ TOPICS = [
                        "core:invite_members")),
     Topic("account", "Account & Plan", "Your profile, plan and billing, the weekly email, and exporting or deleting your data.",
           FREE, views=("core:profile", "core:upgrade_required")),
+    Topic("install", "Install the app", "Add Hey Famly to your phone's home screen on iPhone or Android.",
+          FREE),
 ]
 
 _BY_SLUG = {t.slug: t for t in TOPICS}
@@ -85,6 +87,10 @@ class WhatsNew:
 
 # Newest first. New entries get the next id.
 WHATS_NEW = [
+    WhatsNew(20, date(2027, 1, 1), "Install Hey Famly on your phone",
+             "Add Hey Famly to your home screen on iPhone or Android for one-tap access and a full-screen app with "
+             "no browser bar. Available on every plan — see Help for how on your phone.",
+             "install", "overview"),
     WhatsNew(19, date(2026, 12, 20), "Day and Agenda calendar views",
              "The calendar now offers Day and Agenda views alongside Month and Week. Agenda is the list view, "
              "renamed. On a phone the calendar still opens in Agenda; Hey Famly now remembers the last view you "
